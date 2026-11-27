@@ -1,28 +1,50 @@
-# Smart Flood Detection System
+# Smart Flood Early Warning System (3-Sensor AI-IoT + 3D Digital Twin)
 
-> Sistem monitoring ketinggian air real-time berbasis ESP32 dengan dashboard web interaktif.
+> Sistem pemantauan & peringatan dini banjir spasio-temporal berbasis **ESP32 (Array 3-Sensor TDMA)**, **Go Backend + In-Process LSTM**, **Hidraulika Manning Runout**, **Sitrep Advisor BNPB/BPBD**, dan **3D Digital Twin Next.js 14**.
 
 [![Go](https://img.shields.io/badge/Backend-Go-blue)](https://go.dev)
 [![Next.js](https://img.shields.io/badge/Frontend-Next.js_14-black)](https://nextjs.org)
-[![MQTT](https://img.shields.io/badge/IoT-MQTT-green)](https://mqtt.org)
+[![LSTM](https://img.shields.io/badge/AI-In--Process_LSTM-violet)](./backend/internal/ai)
+[![MQTT](https://img.shields.io/badge/IoT-MQTT_%26_HTTP-green)](https://mqtt.org)
 
 ---
 
-## Gambaran Proyek
+## Gambaran Proyek & Inovasi 3-Sensor
 
-Smart Flood Detection System mengukur ketinggian air menggunakan sensor ultrasonik HC-SR04
-yang dipasang di atas tangki, kemudian menampilkan data secara real-time di dashboard web.
+Berbeda dengan sistem IoT konvensional yang hanya menggunakan 1 sensor di 1 titik, sistem ini menggunakan **3 sensor HC-SR04 berurutan** pada 1 ESP32 (`TDMA round-robin 120 ms` bebas *crosstalk*):
+1. **S1 (Hulu — `GPIO 5/18`)**: Elevasi tangki/kanal utama, tren $dh/dt$, prediksi **LSTM 30 langkah**, & estimasi waktu luap (**ETTF**).
+2. **S2 (Pelimpah — `GPIO 19/23`)**: Deteksi awal limpasan melewati tanggul & ukur kecepatan rambat gelombang nyata ($v_{\text{obs}} = L_{12}/\Delta t_{12}$).
+3. **S3 (Dataran Hilir — `GPIO 16/17`)**: Validasi jangkauan genangan (*flood runout extent*) menuju kawasan pemukiman serta pemicu alarm prioritas bahaya.
 
 **Aliran data:**
 ```
-ESP32 + HC-SR04 → MQTT Broker → Backend Go → Frontend Next.js → Browser
+ESP32 3-Sensor TDMA (S1/S2/S3) ──(HTTP POST / MQTT)──► Go Backend (:8080)
+                                                          ├─ SQLite WAL & Water/Manning Math
+                                                          ├─ In-Process LSTM Forecast & ETTF (0.127 ms)
+                                                          ├─ BNPB Sitrep Advisor & Tactical QA
+                                                          ▼
+Browser (:3000) ◄── SSE Stream (/api/events) ─────── Next.js 14 + Digital Twin 3D 3-Zona
 ```
 
 ---
 
-## Arsitektur
+## Paket Dokumentasi Lengkap di Repositori
 
-Lihat [docs/architecture.md](./docs/architecture.md) untuk penjelasan lengkap.
+| Kebutuhan | Lokasi Folder / Dokumen |
+|-----------|-------------------------|
+| **Proposal Proyek** | [Proposal_Smart_Flood_Typst](./Proposal_Smart_Flood_Typst) ([PDF](./Proposal_Smart_Flood_Typst/proposal-smart-flood.pdf)) |
+| **Laporan Penelitian (5 Bab UNESA)** | [Laporan_Smart_Flood_Typst](./Laporan_Smart_Flood_Typst) ([PDF](./Laporan_Smart_Flood_Typst/laporan-smart-flood.pdf)) |
+| **Artikel Ilmiah 2-Kolom (IEEE/SINTA)** | [Artikel_Smart_Flood_Typst](./Artikel_Smart_Flood_Typst) ([PDF](./Artikel_Smart_Flood_Typst/artikel-smart-flood.pdf)) |
+| **Slide Sidang & Poster Riset** | [Presentasi_Smart_Flood_Typst](./Presentasi_Smart_Flood_Typst) |
+| **Firmware 3-Sensor & Arsip Wokwi** | [esp32/smart_flood_esp32.ino](./esp32/smart_flood_esp32.ino) & [esp32/wokwi](./esp32/wokwi) |
+| **BOM Biaya, Wiring, Kalibrasi & Video Demo** | [docs/bom-wiring-3sensor.md](./docs/bom-wiring-3sensor.md), [docs/panduan-kalibrasi-dan-setup.md](./docs/panduan-kalibrasi-dan-setup.md), [docs/skrip-video-demo.md](./docs/skrip-video-demo.md) |
+
+---
+
+## Arsitektur & AI Pipeline
+
+- **Arsitektur Lengkap**: [docs/architecture.md](./docs/architecture.md)
+- **Pelatihan Model LSTM (`python3 ai/train_lstm.py`)**: Pure-NumPy BPTT + Adam optimizer (`3.940` sekuens; held-out test `RMSE = 4.45 cm`, `MAE = 2.73 cm`, `R² = 0.9537`), otomatis mengekspor `backend/internal/ai/lstm_weights.json`.
 
 ---
 
@@ -30,223 +52,81 @@ Lihat [docs/architecture.md](./docs/architecture.md) untuk penjelasan lengkap.
 
 | Komponen | Teknologi |
 |----------|-----------|
-| Mikrokontroler | ESP32 DevKit-C V4 |
-| Sensor | HC-SR04 (ultrasonik) |
-| Protokol IoT | MQTT |
-| Backend | Go 1.21 |
-| Database | SQLite |
-| Real-time | Server-Sent Events (SSE) |
-| Frontend | Next.js 14, React 18, TypeScript |
-| Styling | Tailwind CSS |
-| 3D Visualisasi | React Three Fiber, Three.js |
-| Charts | Recharts |
+| Mikrokontroler & Array | ESP32 DevKit-C V4 + 3× HC-SR04 (TDMA 120 ms) |
+| Protokol IoT | HTTP REST POST JSON & MQTT v3/v5 |
+| Backend & AI Engine | Go 1.21+ (`//go:embed` LSTM + Manning Hydraulic + BNPB NLG/LLM) |
+| Database & Real-Time | SQLite WAL + Server-Sent Events (SSE) |
+| Frontend & 3D Twin | Next.js 14, React 18, TypeScript, Tailwind CSS, React Three Fiber / Three.js, Recharts |
+| Dokumentasi Akademik | Typst (`typst compile`) |
 
 ---
 
 ## Persyaratan Instalasi
 
-### Backend
-- Go 1.21 atau lebih baru → https://go.dev/dl/
-- Verifikasi: `go version`
-
-### Frontend
-- Node.js 18 atau lebih baru → https://nodejs.org
-- Verifikasi: `node --version`
-
-### Tools Opsional (untuk testing MQTT)
-- Mosquitto tools → https://mosquitto.org/download/
-- MQTT Explorer (GUI) → http://mqtt-explorer.com
+- **Go 1.21+** (`go version`)
+- **Node.js 18+** (`node --version`)
+- **Python 3.9+** + NumPy/Matplotlib *(opsional, hanya bila melatih ulang LSTM)*
+- **Typst 0.13+** *(opsional, untuk kompilasi PDF Laporan/Proposal/Artikel/Slide/Poster)*
 
 ---
 
-## Cara Menjalankan (Development)
+## Cara Menjalankan Cepat (macOS / Linux / Windows)
 
-### Langkah 1 — Siapkan Backend
-
-Buka **Terminal 1** (PowerShell):
-
-```powershell
-# Masuk ke folder backend
-cd "c:\Users\mohre\Documents\Kuliah Dammar\Project\IOT\smart-flood-system\backend"
-
-# Salin file environment
-Copy-Item .env.example .env
-
-# Edit .env jika perlu mengubah konfigurasi MQTT atau port
-# (Buka dengan Notepad: notepad .env)
-
-# Download dependencies
-go mod tidy
-
-# Buat folder data untuk SQLite
-New-Item -ItemType Directory -Force -Path data
-
-# Jalankan server
-go run ./cmd/server/main.go
+### Opsi Paling Praktis (macOS / Linux)
+```bash
+chmod +x run.sh && ./run.sh
 ```
+Atau di Windows PowerShell: `./run.ps1`.
 
-Output yang diharapkan:
+### Jalankan Manual (Terminal Terpisah)
+
+**Terminal 1 — Backend Go (:8080):**
+```bash
+cd backend
+cp .env.example .env      # Sesuaikan jika pakai MQTT / SMARTFLOOD_LLM_API_KEY
+DEMO_MODE=true PORT=8080 FRONTEND_URL=http://localhost:3000 go run ./cmd/server/main.go
 ```
-[INFO] Smart Flood Detection System Backend starting...
-[INFO] Loading config from environment...
-[INFO] Database initialized at ./data/smartflood.db
-[INFO] Connecting to MQTT broker: tcp://test.mosquitto.org:1883
-[INFO] MQTT connected, subscribed to: ti2024i/kelompok3/smartflood/data
-[INFO] HTTP server listening on :8080
-```
+*(Ganti `DEMO_MODE=false` untuk mode produksi menerima data nyata dari ESP32 via HTTP POST `/api/readings` atau MQTT).*
 
-### Langkah 2 — Siapkan Frontend
-
-Buka **Terminal 2** (PowerShell baru):
-
-```powershell
-# Masuk ke folder frontend
-cd "c:\Users\mohre\Documents\Kuliah Dammar\Project\IOT\smart-flood-system\frontend"
-
-# Salin file environment
-Copy-Item .env.example .env.local
-
-# Install dependencies (pertama kali, butuh beberapa menit)
+**Terminal 2 — Frontend Next.js (:3000):**
+```bash
+cd frontend
+cp .env.example .env.local
 npm install
-
-# Jalankan development server
 npm run dev
 ```
-
-Output yang diharapkan:
-```
-  ▲ Next.js 14.2.5
-  - Local:        http://localhost:3000
-  - Environments: .env.local
-
- ✓ Ready in 2.3s
-```
-
-### Langkah 3 — Buka Dashboard
-
-1. Buka browser → http://localhost:3000
-2. Dashboard akan menampilkan status koneksi
-3. Jika backend aktif, status backend = Connected
-4. Jika MQTT terhubung ke broker, status MQTT = Connected
+Buka **http://localhost:3000** di browser.
 
 ---
 
-## Mode DEMO (Tanpa ESP32)
+## Verifikasi Unit Test & Benchmark AI
 
-Untuk menguji dashboard tanpa perangkat keras:
+```bash
+# 1. Uji semua modul Go + Benchmark inferensi LSTM & hidraulika
+cd backend
+go test -v -bench=BenchmarkLSTMInference ./...
 
-```powershell
-# Di Terminal 1 (backend), set env var sebelum run:
-$env:DEMO_MODE = "true"
-go run ./cmd/server/main.go
+# 2. Uji type-check & build produksi frontend
+cd ../frontend
+npm run build
 ```
 
-Dashboard akan menampilkan banner **⚠ DEMO MODE** dan mensimulasikan
-perubahan level air secara otomatis.
-
-**Penting:** Data demo TIDAK disimpan ke database dan TIDAK tercampur dengan data nyata.
+Output terverifikasi terakhir:
+- `internal/calculation`: **13/13 PASS** (uji matematis tangki, batas NaN/Inf/0 + uji pelimpah & Manning)
+- `internal/ai`: **3/3 PASS** (`TestLSTMModelLoadAndPredict`, `TestSitrepAndChatGrounded`, `TestSpatialWavefrontAndRunout`)
+- `BenchmarkLSTMInference-8`: **`0.127 ms/op`** (`127,203 ns/op` pada `9.265` iterasi)
+- `npm run build`: sukses (`/` route `137 kB`, First Load JS `225 kB`)
 
 ---
 
-## Mode LIVE (Dengan ESP32)
-
-Pastikan:
-1. ESP32 terhubung ke Wi-Fi
-2. ESP32 mengirim MQTT ke `test.mosquitto.org:1883`
-3. Topic: `ti2024i/kelompok3/smartflood/data`
-4. Payload minimal: `{"distanceCm": 40.0}`
-5. Backend Go berjalan
-6. Frontend Next.js berjalan
-
-Lihat [docs/mqtt-payload.md](./docs/mqtt-payload.md) untuk format payload lengkap.
-
----
-
-## Mengonfigurasi MQTT
-
-Edit file `backend/.env`:
-
-```env
-MQTT_BROKER_URL=tcp://test.mosquitto.org:1883
-MQTT_TOPIC=ti2024i/kelompok3/smartflood/data
-MQTT_CLIENT_ID=smartflood-backend-001
-MQTT_USERNAME=
-MQTT_PASSWORD=
-```
-
-**⚠️ Jangan pernah commit file .env ke Git jika berisi password.**
-
----
-
-## Mengatur Dimensi Tangki
-
-1. Buka dashboard → klik ikon Settings (⚙️) di header
-2. Isi dimensi tangki:
-   - Panjang (cm)
-   - Lebar (cm)
-   - Kedalaman dalam (cm)
-   - Tinggi sensor dari dasar (cm)
-3. Atur ambang batas WARNING dan DANGER (% isian)
-4. Klik **Simpan Konfigurasi**
-
-Perubahan langsung diaplikasikan ke:
-- Perhitungan ketinggian air
-- Persentase isian
-- Volume air
-- Model tangki 3D
-
----
-
-## Verifikasi Data Sensor Diterima
-
-### Cara 1: Lihat Activity Log di Dashboard
-Dashboard menampilkan log real-time. Jika data masuk, akan muncul:
-```
-[10:00:01] Reading received - Distance: 40.0cm, Water Level: 60.0cm (SAFE)
-```
-
-### Cara 2: Cek REST API
-```powershell
-# Status sistem
-Invoke-RestMethod -Uri "http://localhost:8080/api/status"
-
-# Pembacaan terbaru
-Invoke-RestMethod -Uri "http://localhost:8080/api/readings/latest"
-
-# Histori (10 terakhir)
-Invoke-RestMethod -Uri "http://localhost:8080/api/readings/history?limit=10"
-```
-
-### Cara 3: Subscribe MQTT Langsung
-```powershell
-# Install mosquitto tools terlebih dahulu
-mosquitto_sub -h test.mosquitto.org -p 1883 -t "ti2024i/kelompok3/smartflood/data" -v
-```
-
----
-
-## Menghubungkan ESP32
-
-1. Upload kode firmware ke ESP32 (kode terpisah)
-2. Pastikan library MQTT sudah terinstall di Arduino/PlatformIO
-3. Atur konfigurasi Wi-Fi dan MQTT di firmware
-4. Upload dan buka Serial Monitor untuk verifikasi koneksi
-5. Pesan di Serial Monitor seperti:
-   ```
-   WiFi connected. IP: 192.168.x.x
-   MQTT connected to test.mosquitto.org
-   Published: {"distanceCm":40.0,"status":"SAFE"}
-   ```
-
----
-
-## Rumus Perhitungan
+## Rumus Inti Hidraulika & Air
 
 ```
-waterLevelCm   = clamp(sensorHeightCm - distanceCm, 0, tankDepthCm)
-fillPercentage = clamp((waterLevelCm / tankDepthCm) × 100, 0, 100)
-volumeLiters   = (length × width × waterLevelCm) / 1000
-capacityLiters = (length × width × depth) / 1000
+waterLevelCm        = clamp(sensorHeightCm - distanceCm, 0, tankDepthCm)
+fillPercentage      = clamp((waterLevelCm / tankDepthCm) × 100, 0, 100)
+q (pelimpah, m²/s)  = 1.705 × ((h1 - h_crest) / 100)^(3/2)
+v_manning (m/s)     = (1 / n) × y_eq^(2/3) × sqrt(S0)
+R_spread (m)        = min(v_eff × t_aktif, V_surplus / (W × max(y_eq, 0.005)))
 ```
 
 ### Contoh:

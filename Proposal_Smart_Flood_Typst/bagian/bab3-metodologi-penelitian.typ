@@ -7,7 +7,7 @@
 
 Arsitektur sistem _Smart Flood Early Warning System_ dirancang mengacu pada arsitektur terdistribusi lima tingkat (_Five-Tier AI-IoT Architecture_) secara modular:
 
-1. *Lapisan Persepsi dan Aktuasi Tepi (_Perception & Edge Actuation Layer_)*: Sensor ultrasonik HC-SR04 dan ESP32 DevKit-C V4 pada gardu pantau fisik mengeksekusi mesin status bahaya (_Finite State Machine_) lokal, menggerakkan indikator visual 5 LED strobo, penampil LCD 16×2 I2C, dan buzzer akustik $1000$ Hz secara instan dan otonom tanpa tergantung koneksi internet.
+1. *Lapisan Persepsi dan Aktuasi Tepi (_Perception & Edge Actuation Layer_)*: Tiga sensor ultrasonik HC-SR04 (`S1` Hulu, `S2` Pelimpah, `S3` Dataran Hilir) dan ESP32 DevKit-C V4 mengeksekusi penjadwalan TDMA `120 ms` bebas _crosstalk_ dan mesin status bahaya (_Finite State Machine_) multi-zona pada indikator 5 LED, LCD 16×2 I2C, serta buzzer $1000$ Hz.
 2. *Lapisan Jaringan dan Transpor (_Network & Transport Layer_)*: Konektivitas Wi-Fi IEEE 802.11 b/g/n bawaan ESP32 membungkus telemetri ke dalam format payload JSON berbobot ringan menuju server _backend_ melalui protokol HTTP REST POST.
 3. *Lapisan Middleware dan Persistensi Data (_Middleware & Persistence Layer_)*: Server _backend_ Go (_Golang_) pada port `8080` memvalidasi paket masuk, menyimpannya ke basis data SQLite _time-series_, dan menyalurkan aliran data ke antarmuka web via _Server-Sent Events_ (SSE).
 4. *Lapisan Kecerdasan Buatan (_AI Analytics & Inference Engine_)*: Layanan komputasi server yang mengeksekusi model _Deep Learning_ LSTM untuk memproyeksikan lintasan elevasi air $15$–$60$ menit ke depan (menghitung laju kenaikan $d h / d t$ dan estimasi waktu luap ETTF) serta agen _GenAI Sitrep Advisor_ berbasis LLM penyusun laporan situasi kebencanaan naratif berstandar BNPB/BPBD.
@@ -23,7 +23,7 @@ Seluruh komponen perangkat keras yang telah diintegrasikan dan diverifikasi pada
     (1fr, 1.3fr, 1.7fr),
     ("Komponen", "Fungsi Utama", "Spesifikasi Teknis"),
     [ESP32 DevKit-C V4], [Mikrokontroler & pemroses utama], [Dual-Core Xtensa 32-bit LX6 240 MHz, 520 KB SRAM, Wi-Fi 802.11 b/g/n, Bluetooth v4.2 BR/EDR & BLE],
-    [HC-SR04], [Sensor jarak ultrasonik nir-sentuh], [Frekuensi kerja 40 kHz, sudut deteksi $< 15 degree$, resolusi 0,3 cm, jangkauan 2–400 cm, VCC 5V],
+      [HC-SR04 (3× Array)], [Sensor ultrasonik 3 zona (`S1, S2, S3`)], [Frekuensi kerja 40 kHz, TDMA 120 ms anti-crosstalk, jangkauan 2–400 cm, VCC 5V],
     [LCD 16×2 I2C], [Display alfanumerik lokal], [Modul LCD1602 dengan _I2C backpack_ PCF8574, alamat I2C `0x27`, 2 baris 16 karakter, backlight biru],
     [LED Hijau (5 mm)], [Indikator status AMAN (SAFE)], [Arus maju 20 mA, tegangan kerja 2,0–2,2 V, dipasang seri resistor 220 $Omega$],
     [LED Kuning (5 mm)], [Indikator status SIAGA (WARNING)], [Arus maju 20 mA, tegangan kerja 2,0–2,2 V, dipasang seri resistor 220 $Omega$],
@@ -47,9 +47,9 @@ Konfigurasi pengkabelan antara modul periferal fisik dan pin GPIO pada mikrokont
     tabel(
       (1fr, 0.9fr, 0.9fr, 1.6fr),
       ("Periferal / Modul", "Pin Komponen", "GPIO ESP32", "Keterangan Rangkaian Fisik"),
-      [Sensor HC-SR04], [TRIG], [GPIO 5], [Keluaran digital pemicu pulsa 10 $mu$s],
-      [Sensor HC-SR04], [ECHO], [GPIO 18], [Masukan digital pembacaan durasi pulsa pantulan],
-      [Sensor HC-SR04], [VCC, GND], [5V, GND], [Terhubung ke rel daya 5V dan rel ground],
+      [Sensor S1 Hulu], [TRIG / ECHO], [GPIO 5 / 18], [Slot TDMA \#0 ($t=0$ ms) — elevasi reservoir utama],
+      [Sensor S2 Pelimpah], [TRIG / ECHO], [GPIO 19 / 23], [Slot TDMA \#1 ($t=120$ ms) — awal limpasan & celeritas],
+      [Sensor S3 Dataran], [TRIG / ECHO], [GPIO 16 / 17], [Slot TDMA \#2 ($t=240$ ms) — jangkauan genangan hilir],
       [Display LCD 16×2], [SDA], [GPIO 21], [Jalur data serial bus I2C (Wire library)],
       [Display LCD 16×2], [SCL], [GPIO 22], [Jalur sinyal clock serial bus I2C],
       [Display LCD 16×2], [VCC, GND], [5V, GND], [Tersambung ke rel daya 5V dan ground],
@@ -79,6 +79,18 @@ Sebagai pemenuhan kriteria demonstrasi langsung (_physical prototype demo_) di l
   image(fig-hardware, width: 75%),
   caption: [Dokumentasi perakitan unit prototipe perangkat keras fisik pendeteksi banjir],
 ) <gbr-hardware-fisik>
+
+Rancangan skema perluasan array 3-sensor dan konsep rig uji akrilik 3-zona diperlihatkan pada @gbr-skema-3sensor dan @gbr-prototipe-3sensor.
+
+#figure(
+  image(fig-skema-3sensor, width: 88%),
+  caption: [Skema konseptual array 3-sensor spasio-temporal (`S1` Hulu, `S2` Pelimpah, `S3` Dataran Hilir)],
+) <gbr-skema-3sensor>
+
+#figure(
+  image(fig-prototipe-3sensor, width: 82%),
+  caption: [Konsep prototipe rig uji laboratorium akrilik 3-zona dengan kendali terpusat ESP32],
+) <gbr-prototipe-3sensor>
 
 == Perancangan Perangkat Lunak Tertanam (Firmware ESP32)
 
