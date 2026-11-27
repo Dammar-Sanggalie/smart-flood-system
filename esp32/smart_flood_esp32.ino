@@ -1,82 +1,86 @@
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 
-// ── TAMBAHAN: WiFi & HTTP POST ke backend ──────────
+// ── WiFi & HTTP POST ke Backend Go ──────────────────────────────────────────
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 
-// LCD I2C ESP32
+// ── LCD I2C ESP32 ───────────────────────────────────────────────────────────
 const int LCD_SDA_PIN = 21;
 const int LCD_SCL_PIN = 22;
-
-// Ganti sesuai hasil I2C Scanner (0x27 atau 0x3F)
 #define LCD_ADDRESS 0x27
 LiquidCrystal_I2C lcd(LCD_ADDRESS, 16, 2);
 
-// HC-SR04
-const int TRIG_PIN = 5;
-const int ECHO_PIN = 18;
+// ── Array 3 Sensor Ultrasonik HC-SR04 (Multi-Lokasi: Hulu -> Pelimpah -> Hilir)
+// Penjadwalan Round-Robin TDMA mencegah interferensi/crosstalk gelombang akustik
+const int TRIG_PINS[3] = {5, 19, 16};   // S1: Hulu, S2: Pelimpah, S3: Dataran Hilir
+const int ECHO_PINS[3] = {18, 23, 17};
 
-// LED dan buzzer
-const int LED_HIJAU = 25;
-const int LED_KUNING = 26;
-const int LED_MERAH_1 = 27; // Merah Kiri
-const int LED_MERAH_2 = 33; // Merah Tengah (Tersambung ke pin 33)
-const int LED_MERAH_3 = 32; // Merah Kanan (Tersambung ke pin 32)
-const int BUZZER_PIN = 14;
+// Referensi tinggi pemasangan sensor dari dasar zona masing-masing (cm)
+// S1 dipasang di atas tangki utama (100 cm), S2/S3 di atas saluran pelimpah & dataran
+const float TINGGI_REFERENSI_CM[3] = {100.0, 100.0, 100.0};
 
-// Model wadah simulasi
-const float TINGGI_REFERENSI_CM = 100.0;
-const float THRESHOLD_WARNING = 50.0;
-const float THRESHOLD_DANGER = 80.0;
+// ── Aktuator LED & Buzzer Lokal ─────────────────────────────────────────────
+const int LED_HIJAU   = 25;
+const int LED_KUNING  = 26;
+const int LED_MERAH_1 = 27;
+const int LED_MERAH_2 = 33;
+const int LED_MERAH_3 = 32;
+const int BUZZER_PIN  = 14;
 
-// Interval waktu (Non-blocking)
-const unsigned long SENSOR_INTERVAL = 500;
-const unsigned long LCD_ANIMATION_INTERVAL = 150; // Kedip LCD
-const unsigned long LED_ANIMATION_INTERVAL = 100; // Kecepatan lari 3 LED Merah
+// ── Ambang Peringatan Multi-Zona (cm ketinggian air dari dasar) ──────────────
+const float THRESHOLD_S1_WARNING = 50.0; // S1 Siaga (50% tangki hulu)
+const float THRESHOLD_S1_DANGER  = 80.0; // S1 Bahaya (80% tangki hulu)
+const float THRESHOLD_S2_SPILL   = 3.0;  // S2 mendeteksi luapan melewati tanggul (> 3 cm)
+const float THRESHOLD_S3_FLOOD   = 5.0;  // S3 dataran hilir tergenang (> 5 cm)
 
-// ── TAMBAHAN: Config WiFi & Backend ────────────────
-// Isi 3 variable ini!
+// ── Interval Non-Blocking & TDMA Slot ───────────────────────────────────────
+// Tiap 120 ms hanya membaca 1 sensor (siklus penuh 3 sensor = 360 ms),
+// memberi jeda senyap akustik >= 120 ms agar gema sensor sebelumnya hilang total.
+const unsigned long TDMA_SENSOR_INTERVAL  = 120;
+const unsigned long LCD_ROTATE_INTERVAL   = 2000;
+const unsigned long LED_ANIMATION_INTERVAL = 100;
+const unsigned long PUBLISH_INTERVAL      = 2000;
+
+// ── Konfigurasi WiFi & Backend ──────────────────────────────────────────────
 const char* WIFI_SSID     = "YOUR_WIFI_SSID";
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
-// IP laptop kamu (cari dengan: ipconfig → IPv4 Address)
 const char* BACKEND_URL   = "http://192.168.1.8:8080/api/readings";
 const char* DEVICE_ID     = "smartflood-esp32-01";
-const unsigned long PUBLISH_INTERVAL = 2000; // Kirim data setiap 2 detik
 
-unsigned long lastSensorRead = 0;
-unsigned long lastLCDUpdate = 0;
-unsigned long lastLEDUpdate = 0;
-unsigned long lastPublish = 0;  // TAMBAHAN
+unsigned long lastSensorTick = 0;
+unsigned long lastLCDUpdate  = 0;
+unsigned long lastLEDUpdate  = 0;
+unsigned long lastPublish    = 0;
+int activeChannel            = 0;
+int lcdPage                  = 0;
 
-float distanceCm = 0;
-float waterLevelCm = 0;
-bool sensorValid = false;
+float distanceCm[3]   = {0.0, 0.0, 0.0};
+float waterLevelCm[3] = {0.0, 0.0, 0.0};
+bool  sensorValid[3]  = {false, false, false};
 
 enum WaterStatus { SAFE_STATE, WARNING_STATE, DANGER_STATE, SENSOR_ERROR_STATE };
 WaterStatus currentStatus = SENSOR_ERROR_STATE;
 
 const char* statusName(WaterStatus status) {
   switch (status) {
-    case SAFE_STATE: return "AMAN";
+    case SAFE_STATE:    return "AMAN";
     case WARNING_STATE: return "SIAGA";
-    case DANGER_STATE: return "BAHAYA";
-    default: return "ERROR";
+    case DANGER_STATE:  return "BAHAYA";
+    default:            return "ERROR";
   }
 }
 
-// ── TAMBAHAN: Status untuk backend (English) ──────
 const char* backendStatus(WaterStatus status) {
   switch (status) {
-    case SAFE_STATE: return "SAFE";
+    case SAFE_STATE:    return "SAFE";
     case WARNING_STATE: return "WARNING";
-    case DANGER_STATE: return "DANGER";
-    default: return "INVALID";
+    case DANGER_STATE:  return "DANGER";
+    default:            return "INVALID";
   }
 }
 
-// Tulis maksimal 16 karakter pada satu baris LCD
 void lcdPrintLine(int row, String text) {
   if (text.length() > 16) text = text.substring(0, 16);
   while (text.length() < 16) text += ' ';
@@ -84,42 +88,51 @@ void lcdPrintLine(int row, String text) {
   lcd.print(text);
 }
 
-// Baca jarak dan hitung tinggi air
-bool readWaterLevel() {
-  digitalWrite(TRIG_PIN, LOW);
+// Baca 1 saluran HC-SR04 secara bergantian (TDMA Round-Robin)
+bool readSensorChannel(int ch) {
+  digitalWrite(TRIG_PINS[ch], LOW);
   delayMicroseconds(3);
-  digitalWrite(TRIG_PIN, HIGH);
+  digitalWrite(TRIG_PINS[ch], HIGH);
   delayMicroseconds(10);
-  digitalWrite(TRIG_PIN, LOW);
+  digitalWrite(TRIG_PINS[ch], LOW);
 
-  unsigned long duration = pulseIn(ECHO_PIN, HIGH, 30000UL);
+  unsigned long duration = pulseIn(ECHO_PINS[ch], HIGH, 25000UL);
   if (duration == 0) return false;
 
   float measuredDistance = duration / 58.0;
   if (measuredDistance > 400.0) return false;
 
-  distanceCm = measuredDistance;
+  distanceCm[ch] = measuredDistance;
 
+  float refCm = TINGGI_REFERENSI_CM[ch];
   if (measuredDistance <= 2.0) {
-    waterLevelCm = TINGGI_REFERENSI_CM;
+    waterLevelCm[ch] = refCm;
     return true;
   }
 
-  waterLevelCm = TINGGI_REFERENSI_CM - measuredDistance;
-  if (waterLevelCm < 0) waterLevelCm = 0;
-  if (waterLevelCm > TINGGI_REFERENSI_CM) waterLevelCm = TINGGI_REFERENSI_CM;
-
+  float lvl = refCm - measuredDistance;
+  if (lvl < 0) lvl = 0;
+  if (lvl > refCm) lvl = refCm;
+  waterLevelCm[ch] = lvl;
   return true;
 }
 
-// Tentukan status berdasarkan tinggi air
-WaterStatus determineStatus(float level) {
-  if (level >= THRESHOLD_DANGER) return DANGER_STATE;
-  if (level >= THRESHOLD_WARNING) return WARNING_STATE;
+// Evaluasi status gabungan 3-zona: prioritas bahaya bila S3 hilir tergenang atau S1 kritis
+WaterStatus determineMultiZoneStatus() {
+  if (!sensorValid[0]) {
+    return SENSOR_ERROR_STATE;
+  }
+  if ((sensorValid[2] && waterLevelCm[2] >= THRESHOLD_S3_FLOOD) ||
+      waterLevelCm[0] >= THRESHOLD_S1_DANGER) {
+    return DANGER_STATE;
+  }
+  if ((sensorValid[1] && waterLevelCm[1] >= THRESHOLD_S2_SPILL) ||
+      waterLevelCm[0] >= THRESHOLD_S1_WARNING) {
+    return WARNING_STATE;
+  }
   return SAFE_STATE;
 }
 
-// Kontrol LED dan Buzzer
 void updateActuators() {
   if (currentStatus == SAFE_STATE) {
     digitalWrite(LED_HIJAU, HIGH);
@@ -128,137 +141,121 @@ void updateActuators() {
     digitalWrite(LED_MERAH_2, LOW);
     digitalWrite(LED_MERAH_3, LOW);
     noTone(BUZZER_PIN);
-  } 
-  else if (currentStatus == WARNING_STATE) {
+  } else if (currentStatus == WARNING_STATE) {
     digitalWrite(LED_HIJAU, LOW);
     digitalWrite(LED_KUNING, HIGH);
     digitalWrite(LED_MERAH_1, LOW);
     digitalWrite(LED_MERAH_2, LOW);
     digitalWrite(LED_MERAH_3, LOW);
     noTone(BUZZER_PIN);
-  } 
-  else if (currentStatus == DANGER_STATE) {
+  } else if (currentStatus == DANGER_STATE) {
     digitalWrite(LED_HIJAU, LOW);
     digitalWrite(LED_KUNING, LOW);
-    tone(BUZZER_PIN, 1000); // Alarm bunyi konstan
-    
-    // Animasi 3 LED Merah memancar dari tengah
-    int ledFrame = (millis() / LED_ANIMATION_INTERVAL) % 4; 
-    
+    tone(BUZZER_PIN, 1000);
+
+    int ledFrame = (millis() / LED_ANIMATION_INTERVAL) % 4;
     if (ledFrame == 0 || ledFrame == 2) {
       digitalWrite(LED_MERAH_1, LOW);
-      digitalWrite(LED_MERAH_2, HIGH); // Tengah nyala
+      digitalWrite(LED_MERAH_2, HIGH);
       digitalWrite(LED_MERAH_3, LOW);
     } else if (ledFrame == 1) {
-      digitalWrite(LED_MERAH_1, HIGH); // Kiri nyala
+      digitalWrite(LED_MERAH_1, HIGH);
       digitalWrite(LED_MERAH_2, LOW);
       digitalWrite(LED_MERAH_3, LOW);
-    } else if (ledFrame == 3) {
+    } else {
       digitalWrite(LED_MERAH_1, LOW);
       digitalWrite(LED_MERAH_2, LOW);
-      digitalWrite(LED_MERAH_3, HIGH); // Kanan nyala
+      digitalWrite(LED_MERAH_3, HIGH);
     }
-  } 
-  else { // SENSOR ERROR
+  } else {
     digitalWrite(LED_HIJAU, LOW);
     digitalWrite(LED_KUNING, LOW);
-    // Kalau error, ke-3 lampu merah nyala diam
-    digitalWrite(LED_MERAH_1, HIGH); 
-    digitalWrite(LED_MERAH_2, HIGH); 
-    digitalWrite(LED_MERAH_3, HIGH); 
+    digitalWrite(LED_MERAH_1, HIGH);
+    digitalWrite(LED_MERAH_2, HIGH);
+    digitalWrite(LED_MERAH_3, HIGH);
     noTone(BUZZER_PIN);
   }
 }
 
-// Update LCD dengan animasi strobo blok hitam
 void updateLCD() {
-  if (!sensorValid) {
-    lcdPrintLine(0, "SENSOR ERROR!");
-    lcdPrintLine(1, "Cek HC-SR04");
+  if (!sensorValid[0]) {
+    lcdPrintLine(0, "ERR SENSOR S1!");
+    lcdPrintLine(1, "Cek Koneksi 3-Ch");
     return;
   }
 
-  // Baris Atas: Angka jarak
-  lcdPrintLine(0, "Jarak: " + String(distanceCm, 1) + " cm");
+  if (currentStatus == DANGER_STATE && (millis() / 500) % 2 == 0) {
+    char kotak = 255;
+    String strobo = String(kotak) + String(kotak);
+    lcdPrintLine(0, "1:" + String((int)waterLevelCm[0]) + " 2:" + String((int)waterLevelCm[1]) + " 3:" + String((int)waterLevelCm[2]) + "cm");
+    lcdPrintLine(1, strobo + "  BAHAYA!   " + strobo);
+    return;
+  }
 
-  // Baris Bawah: Animasi saat BAHAYA
-  if (currentStatus == DANGER_STATE) {
-    int blinkFrame = (millis() / LCD_ANIMATION_INTERVAL) % 4;
-    char kotak = 255; 
-    String strobo = String(kotak) + String(kotak) + String(kotak); 
-
-    if (blinkFrame == 0) {
-      lcdPrintLine(1, strobo + "  BAHAYA     "); 
-    } else if (blinkFrame == 1) {
-      lcdPrintLine(1, "     BAHAYA  " + strobo); 
-    } else if (blinkFrame == 2) {
-      lcdPrintLine(1, strobo + "  BAHAYA  " + strobo); 
-    } else {
-      lcdPrintLine(1, "     BAHAYA     "); 
-    }
-  } else {
+  if (lcdPage == 0) {
+    String row0 = "1:" + String((int)waterLevelCm[0]) + " 2:" + String((int)waterLevelCm[1]) + " 3:" + String((int)waterLevelCm[2]) + "cm";
+    lcdPrintLine(0, row0);
     lcdPrintLine(1, "Status: " + String(statusName(currentStatus)));
+  } else {
+    String row0 = "J:" + String((int)distanceCm[0]) + "/" + String((int)distanceCm[1]) + "/" + String((int)distanceCm[2]);
+    lcdPrintLine(0, row0);
+    String wifiTxt = (WiFi.status() == WL_CONNECTED) ? "OK" : "--";
+    lcdPrintLine(1, "WiFi:" + wifiTxt + " " + String(millis() / 1000) + "s");
   }
 }
 
-// ── TAMBAHAN: Connect WiFi ─────────────────────────
 void setupWiFi() {
   if (WiFi.status() == WL_CONNECTED) return;
 
   Serial.print("Connecting to WiFi: ");
   Serial.println(WIFI_SSID);
-
-  // Reset WiFi state sebelum connect (fix "cannot set config" error)
   WiFi.disconnect(true);
   delay(200);
-
-  // Jangan panggil WiFi.mode() di sini — sudah dipanggil sekali di setup()
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
   int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED && attempts < 30) {
-    delay(500);
+  while (WiFi.status() != WL_CONNECTED && attempts < 20) {
+    delay(300);
     Serial.print(".");
     attempts++;
   }
 
   if (WiFi.status() == WL_CONNECTED) {
     Serial.println("\nWiFi OK! IP: " + WiFi.localIP().toString());
-    Serial.println("Backend: " + String(BACKEND_URL));
   } else {
-    Serial.println("\nWiFi gagal, retry di loop.");
-    Serial.println("Pastikan SSID adalah jaringan 2.4GHz (bukan _5G)");
+    Serial.println("\nWiFi gagal sementara, retry di loop.");
   }
 }
 
-// ── TAMBAHAN: Kirim data ke backend via HTTP POST ──
 void sendToBackend() {
   if (WiFi.status() != WL_CONNECTED) {
     setupWiFi();
     if (WiFi.status() != WL_CONNECTED) return;
   }
 
-  // Build JSON payload
-  // Format yang diterima backend:
-  // {"deviceId":"...","distanceCm":35.2,"status":"SAFE","sensorValid":true,...}
-  StaticJsonDocument<256> doc;
+  StaticJsonDocument<384> doc;
   doc["deviceId"] = DEVICE_ID;
 
-  if (sensorValid) {
-    doc["distanceCm"] = serialized(String(distanceCm, 1));
-  } else {
-    doc["distanceCm"] = -1.0;
-  }
+  // Backward compatible primary fields (maps to Upstream Sensor S1)
+  doc["distanceCm"]  = sensorValid[0] ? serialized(String(distanceCm[0], 1)) : serialized("-1.0");
+  doc["sensorValid"] = sensorValid[0];
 
-  doc["status"] = backendStatus(currentStatus);
-  doc["sensorValid"] = sensorValid;
+  // Explicit 3-zone spatial ultrasonic array fields
+  doc["distanceS1Cm"]  = sensorValid[0] ? serialized(String(distanceCm[0], 1)) : serialized("-1.0");
+  doc["distanceS2Cm"]  = sensorValid[1] ? serialized(String(distanceCm[1], 1)) : serialized("-1.0");
+  doc["distanceS3Cm"]  = sensorValid[2] ? serialized(String(distanceCm[2], 1)) : serialized("-1.0");
+  doc["sensorValidS1"] = sensorValid[0];
+  doc["sensorValidS2"] = sensorValid[1];
+  doc["sensorValidS3"] = sensorValid[2];
+
+  doc["status"]        = backendStatus(currentStatus);
   doc["wifiConnected"] = (WiFi.status() == WL_CONNECTED);
   doc["uptimeSeconds"] = millis() / 1000;
 
-  char buffer[256];
+  char buffer[384];
   serializeJson(doc, buffer);
 
-  Serial.print("POST -> ");
+  Serial.print("POST 3-Sensor -> ");
   Serial.println(buffer);
 
   HTTPClient http;
@@ -267,7 +264,6 @@ void sendToBackend() {
   http.setTimeout(3000);
 
   int code = http.POST(buffer);
-
   if (code > 0) {
     Serial.print("Backend response: ");
     Serial.println(code);
@@ -275,7 +271,6 @@ void sendToBackend() {
     Serial.print("HTTP error: ");
     Serial.println(code);
   }
-
   http.end();
 }
 
@@ -289,15 +284,17 @@ void setup() {
   lcd.init();
   lcd.backlight();
   lcd.clear();
-
   lcdPrintLine(0, "SMART FLOOD K3");
-  lcdPrintLine(1, "Sistem Menyala..");
-
-  delay(1500);
+  lcdPrintLine(1, "3-Sensor TDMA..");
+  delay(1200);
   lcd.clear();
 
-  pinMode(TRIG_PIN, OUTPUT);
-  pinMode(ECHO_PIN, INPUT);
+  for (int i = 0; i < 3; i++) {
+    pinMode(TRIG_PINS[i], OUTPUT);
+    pinMode(ECHO_PINS[i], INPUT);
+    digitalWrite(TRIG_PINS[i], LOW);
+  }
+
   pinMode(LED_HIJAU, OUTPUT);
   pinMode(LED_KUNING, OUTPUT);
   pinMode(LED_MERAH_1, OUTPUT);
@@ -305,45 +302,42 @@ void setup() {
   pinMode(LED_MERAH_3, OUTPUT);
   pinMode(BUZZER_PIN, OUTPUT);
 
-  digitalWrite(TRIG_PIN, LOW);
   updateActuators();
-
-  Serial.println("Smart Flood dimulai");
-
-  // ── TAMBAHAN: Connect WiFi saat startup ────────
-  WiFi.mode(WIFI_STA);  // Set mode sekali aja di sini
+  WiFi.mode(WIFI_STA);
   setupWiFi();
 }
 
 void loop() {
   unsigned long now = millis();
 
-  // 1. Baca sensor (500ms)
-  if (now - lastSensorRead >= SENSOR_INTERVAL) {
-    lastSensorRead = now;
-    sensorValid = readWaterLevel();
-    currentStatus = sensorValid ? determineStatus(waterLevelCm) : SENSOR_ERROR_STATE;
-    
-    if (sensorValid) {
-      Serial.print("Jarak: "); Serial.print(distanceCm, 1);
-      Serial.print(" cm | Air: "); Serial.print(waterLevelCm, 1);
-      Serial.print(" cm | Status: "); Serial.println(statusName(currentStatus));
+  // 1. Pembacaan 3 Sensor HC-SR04 secara TDMA Round-Robin (tiap 120 ms = 1 sensor)
+  if (now - lastSensorTick >= TDMA_SENSOR_INTERVAL) {
+    lastSensorTick = now;
+    sensorValid[activeChannel] = readSensorChannel(activeChannel);
+    activeChannel = (activeChannel + 1) % 3;
+
+    if (activeChannel == 0) {
+      currentStatus = determineMultiZoneStatus();
+      Serial.printf("S1=%.1fcm S2=%.1fcm S3=%.1fcm | Status=%s\n",
+                    waterLevelCm[0], waterLevelCm[1], waterLevelCm[2],
+                    statusName(currentStatus));
     }
   }
 
-  // 2. Animasi LED Lari (100ms)
+  // 2. Kontrol Aktuator LED & Buzzer (100 ms)
   if (now - lastLEDUpdate >= LED_ANIMATION_INTERVAL) {
     lastLEDUpdate = now;
     updateActuators();
   }
 
-  // 3. Animasi LCD Ajep-ajep (150ms)
-  if (now - lastLCDUpdate >= LCD_ANIMATION_INTERVAL) {
+  // 3. Rotasi halaman LCD 16x2
+  if (now - lastLCDUpdate >= LCD_ROTATE_INTERVAL) {
     lastLCDUpdate = now;
+    lcdPage = 1 - lcdPage;
     updateLCD();
   }
 
-  // ── TAMBAHAN: Kirim data ke backend (2000ms) ───
+  // 4. Kirim payload multi-sensor via HTTP POST setiap 2 detik
   if (now - lastPublish >= PUBLISH_INTERVAL) {
     lastPublish = now;
     sendToBackend();

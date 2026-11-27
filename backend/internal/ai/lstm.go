@@ -265,7 +265,7 @@ func (m *LSTMModel) Predict(readings []models.SensorReading, cfg *models.TankCon
 
 	elapsedMs := float64(time.Since(start).Microseconds()) / 1000.0
 
-	return &models.ForecastResponse{
+	fc := &models.ForecastResponse{
 		CurrentLevelCm:     round2(currentLevel),
 		RateOfRiseCmPerMin: rateCmPerMin,
 		DangerThresholdCm:  round2(dangerCm),
@@ -277,14 +277,19 @@ func (m *LSTMModel) Predict(readings []models.SensorReading, cfg *models.TankCon
 		Horizon30StepCm:    h30,
 		TrendDirection:     trend,
 		SampleCountUsed:    sampleCount,
-		ModelArchitecture:  fmt.Sprintf("LSTM(hidden=%d, window=%d, horizon=%d)", m.payload.HiddenDim, seqLen, horizon),
+		ModelArchitecture:  fmt.Sprintf("LSTM(hidden=%d, window=%d, horizon=%d) + Manning-Spatial", m.payload.HiddenDim, seqLen, horizon),
 		TestRMSE:           m.payload.Metrics.RMSECm,
 		TestMAE:            m.payload.Metrics.MAECm,
 		TestR2:             m.payload.Metrics.R2,
-		InferenceTimeMs:    math.Round(elapsedMs*1000) / 1000,
+		InferenceTimeMs:    0,
 		GeneratedAt:        now,
 		Points:             points,
 	}
+
+	enrichForecastWithSpatial(fc, valid, cfg, stepSeconds, rateCmPerSec)
+	elapsedMs = float64(time.Since(start).Microseconds()) / 1000.0
+	fc.InferenceTimeMs = math.Round(elapsedMs*1000) / 1000
+	return fc
 }
 
 func computeSlopeCmPerSec(valid []models.SensorReading) float64 {

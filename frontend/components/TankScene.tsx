@@ -427,19 +427,179 @@ function UltrasonicBeam({
   );
 }
 
-// ── Precision 3D Scene Assembly ───────────────────
+// ── Precision 3D Scene Assembly (3-Zone Spatial Rig) ─
 interface TankSceneProps {
   distanceCm: number;
   waterLevelCm: number;
+  waterLevelS2Cm?: number;
+  waterLevelS3Cm?: number;
   fillPercentage: number;
+  spilloverActive?: boolean;
+  estimatedRunoutCm?: number;
+  totalReachCm?: number;
   tankConfig: TankConfig;
   sensorValid: boolean;
   isStale: boolean;
   status: WaterStatus;
 }
 
+function DownstreamSpillwayAndPlain({
+  tankW,
+  tankH,
+  tankD,
+  s2Fill,
+  s3Fill,
+  runoutRatio,
+  spillActive,
+  status,
+}: {
+  tankW: number;
+  tankH: number;
+  tankD: number;
+  s2Fill: number;
+  s3Fill: number;
+  runoutRatio: number;
+  spillActive: boolean;
+  status: WaterStatus;
+}) {
+  const ch2W = 0.42;
+  const ch2D = Math.min(tankD * 0.56, 0.44);
+  const ch2H = Math.max(tankH * 0.34, 0.24);
+  const ch2X = tankW / 2 + ch2W / 2 + 0.005;
+  const ch2BaseY = -tankH / 2 + 0.04;
+
+  const pl3W = 0.48;
+  const pl3D = Math.min(tankD * 0.72, 0.54);
+  const pl3H = 0.14;
+  const pl3X = ch2X + ch2W / 2 + pl3W / 2 + 0.005;
+  const pl3BaseY = -tankH / 2 + 0.015;
+
+  const s2WaterH = Math.max(s2Fill * ch2H * 0.9, 0.002);
+  const s3WaterH = Math.max(s3Fill * pl3H * 0.85, 0.002);
+  const spreadLen = Math.max(runoutRatio * pl3W, s3Fill > 0.02 ? pl3W * 0.45 : 0.02);
+
+  return (
+    <group>
+      {/* Spillway Waterfall Lip when S1 exceeds weir */}
+      {spillActive && (
+        <mesh position={[tankW / 2 + 0.01, -tankH / 2 + tankH * 0.56, 0]} rotation={[0, 0, -0.32]}>
+          <boxGeometry args={[0.04, tankH * 0.28, ch2D * 0.58]} />
+          <meshPhysicalMaterial
+            color="#38bdf8"
+            transparent
+            opacity={0.72}
+            roughness={0.05}
+            transmission={0.35}
+          />
+        </mesh>
+      )}
+
+      {/* ZONE 2: Mid Spillway Acrylic Channel (S2) */}
+      <group position={[ch2X, ch2BaseY + ch2H / 2, 0]}>
+        <mesh position={[0, -ch2H / 2, 0]}>
+          <boxGeometry args={[ch2W, 0.01, ch2D]} />
+          <meshStandardMaterial color="#64748b" roughness={0.35} metalness={0.6} />
+        </mesh>
+        <mesh position={[0, 0, ch2D / 2]}>
+          <boxGeometry args={[ch2W, ch2H, 0.004]} />
+          <meshPhysicalMaterial color="#ffffff" transparent opacity={0.14} transmission={0.9} roughness={0.05} />
+        </mesh>
+        <mesh position={[0, 0, -ch2D / 2]}>
+          <boxGeometry args={[ch2W, ch2H, 0.004]} />
+          <meshPhysicalMaterial color="#ffffff" transparent opacity={0.14} transmission={0.9} roughness={0.05} />
+        </mesh>
+        {s2Fill > 0.01 && (
+          <mesh position={[0, -ch2H / 2 + s2WaterH / 2 + 0.005, 0]}>
+            <boxGeometry args={[ch2W * 0.98, s2WaterH, ch2D * 0.94]} />
+            <meshPhysicalMaterial color="#0d9488" transparent opacity={0.78} roughness={0.08} />
+          </mesh>
+        )}
+        {/* Overhead Sensor S2 */}
+        <group position={[0, tankH / 2 + 0.14, 0]}>
+          <mesh position={[0, 0.01, 0]}>
+            <boxGeometry args={[0.09, 0.022, 0.036]} />
+            <meshStandardMaterial color="#0f766e" roughness={0.4} />
+          </mesh>
+          <Text position={[0, 0.038, 0]} fontSize={0.03} color="#0f766e" anchorX="center" anchorY="bottom">
+            S2 PELIMPAH
+          </Text>
+        </group>
+      </group>
+
+      {/* ZONE 3: Flat Downstream Floodplain Tray (S3) */}
+      <group position={[pl3X, pl3BaseY + pl3H / 2, 0]}>
+        <mesh position={[0, -pl3H / 2, 0]}>
+          <boxGeometry args={[pl3W, 0.01, pl3D]} />
+          <meshStandardMaterial color="#94a3b8" roughness={0.4} metalness={0.5} />
+        </mesh>
+        <mesh position={[0, 0, pl3D / 2]}>
+          <boxGeometry args={[pl3W, pl3H, 0.004]} />
+          <meshPhysicalMaterial color="#ffffff" transparent opacity={0.14} transmission={0.9} roughness={0.05} />
+        </mesh>
+        <mesh position={[0, 0, -pl3D / 2]}>
+          <boxGeometry args={[pl3W, pl3H, 0.004]} />
+          <meshPhysicalMaterial color="#ffffff" transparent opacity={0.14} transmission={0.9} roughness={0.05} />
+        </mesh>
+        <mesh position={[pl3W / 2, 0, 0]}>
+          <boxGeometry args={[0.004, pl3H, pl3D]} />
+          <meshPhysicalMaterial color="#ffffff" transparent opacity={0.14} transmission={0.9} roughness={0.05} />
+        </mesh>
+
+        {/* Spreading Flood Sheet advancing from left toward houses */}
+        {(s3Fill > 0.01 || runoutRatio > 0.45) && (
+          <mesh position={[-pl3W / 2 + spreadLen / 2, -pl3H / 2 + s3WaterH / 2 + 0.005, 0]}>
+            <boxGeometry args={[Math.min(spreadLen, pl3W * 0.98), s3WaterH, pl3D * 0.94]} />
+            <meshPhysicalMaterial
+              color={status === 'DANGER' ? '#0284c7' : '#38bdf8'}
+              transparent
+              opacity={0.78}
+              roughness={0.08}
+            />
+          </mesh>
+        )}
+
+        {/* Miniature Architectural Scale Settlement Houses at Far Right */}
+        {[-pl3D * 0.22, pl3D * 0.2].map((hz, i) => (
+          <group key={i} position={[pl3W * 0.34, -pl3H / 2 + 0.032, hz]}>
+            <mesh>
+              <boxGeometry args={[0.055, 0.05, 0.065]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.4} />
+            </mesh>
+            <mesh position={[0, 0.035, 0]} rotation={[0, Math.PI / 4, 0]}>
+              <coneGeometry args={[0.048, 0.035, 4]} />
+              <meshStandardMaterial color="#cbd5e1" roughness={0.5} />
+            </mesh>
+          </group>
+        ))}
+
+        {/* Overhead Sensor S3 */}
+        <group position={[0, tankH / 2 + 0.165, 0]}>
+          <mesh position={[0, 0.01, 0]}>
+            <boxGeometry args={[0.09, 0.022, 0.036]} />
+            <meshStandardMaterial color="#c2410c" roughness={0.4} />
+          </mesh>
+          <Text position={[0, 0.038, 0]} fontSize={0.03} color="#c2410c" anchorX="center" anchorY="bottom">
+            S3 HILIR
+          </Text>
+        </group>
+      </group>
+
+      {/* Overhead Aluminum Mounting Rail Spanning All 3 Sensors */}
+      <mesh position={[tankW / 2 + ch2W * 0.95, tankH / 2 + 0.125, 0]}>
+        <boxGeometry args={[tankW + ch2W + pl3W + 0.14, 0.012, 0.022]} />
+        <meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.8} />
+      </mesh>
+    </group>
+  );
+}
+
 function Scene({
   fillPercentage,
+  waterLevelS2Cm = 0,
+  waterLevelS3Cm = 0,
+  spilloverActive = false,
+  estimatedRunoutCm = 0,
+  totalReachCm = 90,
   tankConfig,
   sensorValid,
   isStale,
@@ -455,14 +615,16 @@ function Scene({
   );
   const sensorY = tankH / 2 + sensorOffset;
 
-  // Actual water level height based on sensor fill percentage
   const targetFill = sensorValid && !isStale ? Math.min(Math.max(fillPercentage / 100, 0), 1) : 0;
+  const s2Fill = sensorValid && !isStale ? Math.min(Math.max(waterLevelS2Cm / 30, 0), 1) : 0;
+  const s3Fill = sensorValid && !isStale ? Math.min(Math.max(waterLevelS3Cm / 20, 0), 1) : 0;
+  const runoutRatio = Math.min(Math.max(estimatedRunoutCm / Math.max(totalReachCm, 1), 0), 1);
+
   const waterY = -tankH / 2 + targetFill * tankH;
   const frozen = !sensorValid || isStale;
 
   return (
     <>
-      {/* Balanced Studio Lighting */}
       <ambientLight intensity={1.25} />
       <directionalLight
         position={[4, 8, 4]}
@@ -473,11 +635,8 @@ function Scene({
       <directionalLight position={[-4, 4, -4]} intensity={0.75} color="#f0f9ff" />
       <pointLight position={[0, sensorY + 0.2, 0]} intensity={0.5} color="#38bdf8" />
 
-      <group position={[0, 0, 0]}>
-        {/* 100% Transparent Optical Reservoir Glass Chamber */}
+      <group position={[-0.38, 0, 0]}>
         <ReservoirChamber w={tankW} h={tankH} d={tankD} />
-
-        {/* Dynamic Water Body Directly Driven by Sensor Height (Always Blue) */}
         <WaterBody
           targetFill={targetFill}
           tankW={tankW}
@@ -485,47 +644,43 @@ function Scene({
           tankH={tankH}
           frozen={frozen}
         />
-
-        {/* Graduated Metric Measurement Scale */}
         <MetricScale
           w={tankW}
           h={tankH}
           d={tankD}
           depthCm={tankConfig.depthCm}
         />
-
-        {/* HC-SR04 Ultrasonic Sensor & Active Acoustic Beam */}
         <SensorTransducer tankH={tankH} sensorOffset={sensorOffset} />
         {!frozen && targetFill > 0 && (
           <UltrasonicBeam sensorY={sensorY} waterY={waterY} status={status} />
         )}
+        <DownstreamSpillwayAndPlain
+          tankW={tankW}
+          tankH={tankH}
+          tankD={tankD}
+          s2Fill={s2Fill}
+          s3Fill={s3Fill}
+          runoutRatio={runoutRatio}
+          spillActive={spilloverActive || s2Fill > 0.05}
+          status={status}
+        />
       </group>
 
-      {/* Clean Studio Floor Shadow */}
-      <mesh
-        position={[0, -tankH / 2 - 0.01, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-      >
-        <circleGeometry args={[Math.max(tankW, tankD) * 0.85, 48]} />
-        <meshBasicMaterial color="#f1f5f9" transparent opacity={0.7} />
-      </mesh>
-      <mesh
-        position={[0, -tankH / 2 - 0.008, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-      >
-        <ringGeometry args={[tankW * 0.55, tankW * 0.57, 48]} />
-        <meshBasicMaterial color="#e2e8f0" transparent opacity={0.5} />
+      {/* Studio Floor Circle */}
+      <mesh position={[0.05, -tankH / 2 - 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[1.25, 48]} />
+        <meshBasicMaterial color="#f1f5f9" transparent opacity={0.65} />
       </mesh>
 
       <OrbitControls
         enablePan={false}
-        minDistance={0.7}
-        maxDistance={4.5}
+        minDistance={0.9}
+        maxDistance={5.0}
         minPolarAngle={Math.PI / 8}
         maxPolarAngle={Math.PI / 2.05}
-        target={[0, 0.02, 0]}
+        target={[0.12, -0.02, 0]}
         autoRotate={!frozen}
-        autoRotateSpeed={0.35}
+        autoRotateSpeed={0.28}
         dampingFactor={0.05}
       />
     </>
@@ -535,7 +690,7 @@ function Scene({
 export default function TankScene(props: TankSceneProps) {
   return (
     <Canvas
-      camera={{ position: [1.38, 0.72, 1.48], fov: 38 }}
+      camera={{ position: [1.55, 0.92, 1.92], fov: 38 }}
       shadows
       gl={{ antialias: true, alpha: true }}
       style={{ background: 'transparent' }}

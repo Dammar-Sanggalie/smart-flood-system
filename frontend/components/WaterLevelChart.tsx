@@ -1,5 +1,5 @@
 // ──────────────────────────────────────────────────
-// components/WaterLevelChart.tsx — Precision Hydrograph & LSTM Forecast
+// components/WaterLevelChart.tsx — 3-Zone Hydrograph & LSTM Forecast
 // ──────────────────────────────────────────────────
 'use client';
 
@@ -21,8 +21,8 @@ import type { ForecastResponse, SensorReading } from '@/types';
 interface WaterLevelChartProps {
   history: SensorReading[];
   forecast?: ForecastResponse | null;
-  warnThreshold?: number;   // percent
-  dangerThreshold?: number; // percent
+  warnThreshold?: number;
+  dangerThreshold?: number;
   tankDepthCm?: number;
   heightClass?: string;
 }
@@ -30,7 +30,10 @@ interface WaterLevelChartProps {
 interface ChartPoint {
   time: string;
   waterLevel: number | null;
+  s2Level: number | null;
+  s3Level: number | null;
   predictedLevel: number | null;
+  predictedS3: number | null;
   ciRange: [number, number] | null;
 }
 
@@ -48,7 +51,7 @@ function CustomTooltip({
   if (visible.length === 0) return null;
 
   return (
-    <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-lg p-3 shadow-lg text-xs space-y-1.5 min-w-[165px]">
+    <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-lg p-3 shadow-lg text-xs space-y-1.5 min-w-[180px]">
       <div className="flex items-center justify-between border-b border-slate-100 pb-1.5 text-slate-400 font-mono text-[10px]">
         <span>TIME</span>
         <span className="font-semibold text-slate-700">{label}</span>
@@ -86,7 +89,7 @@ function EmptyState() {
     <div className="flex flex-col items-center justify-center h-52 text-center px-4 bg-slate-50/50 rounded-lg border border-dashed border-slate-200">
       <p className="text-slate-600 text-sm font-semibold">No Telemetry Recorded</p>
       <p className="text-slate-400 text-xs mt-1 max-w-xs">
-        Historical hydrograph chart & LSTM forecast will render as readings stream in.
+        Historical 3-sensor hydrograph chart & LSTM forecast will render as readings stream in.
       </p>
     </div>
   );
@@ -95,7 +98,7 @@ function EmptyState() {
 export default function WaterLevelChart({
   history,
   forecast,
-  warnThreshold = 50,
+  warnThreshold = 60,
   dangerThreshold = 80,
   tankDepthCm = 100,
   heightClass = 'h-64 sm:h-72',
@@ -110,18 +113,21 @@ export default function WaterLevelChart({
     .filter((r) => r.sensorValid)
     .map((r) => ({
       time: formatTime(r.timestamp),
-      waterLevel: Number(r.waterLevelCm.toFixed(1)),
+      waterLevel: Number((r.waterLevelS1Cm || r.waterLevelCm).toFixed(1)),
+      s2Level: Number((r.waterLevelS2Cm ?? 0).toFixed(1)),
+      s3Level: Number((r.waterLevelS3Cm ?? 0).toFixed(1)),
       predictedLevel: null,
+      predictedS3: null,
       ciRange: null,
     }));
 
-  // Bridge last actual point into forecast curve for seamless visual continuity
   const chartData: ChartPoint[] = [...actualPoints];
   if (forecast?.points?.length) {
     if (chartData.length > 0) {
       const last = chartData[chartData.length - 1];
       if (last.waterLevel !== null) {
         last.predictedLevel = last.waterLevel;
+        last.predictedS3 = last.s3Level;
         last.ciRange = [last.waterLevel, last.waterLevel];
       }
     }
@@ -129,7 +135,10 @@ export default function WaterLevelChart({
       chartData.push({
         time: fp.timeLabel,
         waterLevel: null,
+        s2Level: null,
+        s3Level: null,
         predictedLevel: fp.predictedLevelCm,
+        predictedS3: fp.predictedS3Cm ?? null,
         ciRange: [fp.lower95Cm, fp.upper95Cm],
       });
     }
@@ -156,7 +165,7 @@ export default function WaterLevelChart({
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-sm font-semibold text-slate-900 tracking-tight">
-              Hydrograph & LSTM AI Forecast
+              3-Sensor Hydrograph & LSTM AI Forecast
             </h2>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-100 text-slate-600 border border-slate-200">
               {actualPoints.length} hist · {forecast?.points?.length ?? 0} pred
@@ -169,27 +178,27 @@ export default function WaterLevelChart({
             )}
           </div>
           <p className="text-[11px] text-slate-500 font-medium mt-0.5">
-            Telemetri historis (biru) + proyeksi deret waktu LSTM & 95% confidence band (ungu)
+            S1 Hulu (biru) · S2 Pelimpah (teal) · S3 Dataran (jingga) + Prediksi LSTM & 95% CI (ungu)
           </p>
         </div>
 
         {/* Legend */}
-        <div className="hidden xl:flex items-center gap-3 text-[11px] font-medium text-slate-500">
-          <div className="flex items-center gap-1.5">
+        <div className="hidden xl:flex items-center gap-2.5 text-[11px] font-medium text-slate-500">
+          <div className="flex items-center gap-1">
             <span className="w-2.5 h-0.5 bg-sky-600 rounded-full" />
-            <span>Aktual</span>
+            <span>S1</span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
+            <span className="w-2.5 h-0.5 bg-teal-600 rounded-full" />
+            <span>S2</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <span className="w-2.5 h-0.5 bg-orange-500 rounded-full" />
+            <span>S3</span>
+          </div>
+          <div className="flex items-center gap-1">
             <span className="w-3 border-t-2 border-dashed border-violet-600" />
             <span className="text-violet-700">LSTM</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-0.5 bg-amber-500" />
-            <span className="text-amber-700">Siaga</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-0.5 bg-rose-500" />
-            <span className="text-rose-700">Bahaya</span>
           </div>
         </div>
       </div>
@@ -206,7 +215,7 @@ export default function WaterLevelChart({
           </div>
           <div className="text-center">
             <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
-              Prediksi +30 Step
+              Prediksi S1 +30 Step
             </span>
             <span className="font-mono font-bold text-violet-700">
               {forecast.horizon30StepCm.toFixed(1)} cm
@@ -281,7 +290,7 @@ export default function WaterLevelChart({
               <Area
                 type="monotone"
                 dataKey="ciRange"
-                name="95% CI"
+                name="95% CI S1"
                 stroke="none"
                 fill="#7c3aed"
                 fillOpacity={0.14}
@@ -292,17 +301,17 @@ export default function WaterLevelChart({
               <Area
                 type="monotone"
                 dataKey="waterLevel"
-                name="Aktual (cm)"
+                name="S1 Hulu (cm)"
                 stroke="none"
                 fill="url(#waterLevelGrad)"
                 isAnimationActive={false}
               />
 
-              {/* Historical Solid Line */}
+              {/* Historical S1 Solid Line */}
               <Line
                 type="monotone"
                 dataKey="waterLevel"
-                name="Aktual (cm)"
+                name="S1 Hulu (cm)"
                 stroke="#0284c7"
                 strokeWidth={2.2}
                 dot={false}
@@ -310,11 +319,45 @@ export default function WaterLevelChart({
                 isAnimationActive={false}
               />
 
-              {/* LSTM Forecast Dashed Line */}
+              {/* Historical S2 Spillway Line */}
+              <Line
+                type="monotone"
+                dataKey="s2Level"
+                name="S2 Pelimpah (cm)"
+                stroke="#0d9488"
+                strokeWidth={1.8}
+                dot={false}
+                isAnimationActive={false}
+              />
+
+              {/* Historical S3 Floodplain Line */}
+              <Line
+                type="monotone"
+                dataKey="s3Level"
+                name="S3 Dataran (cm)"
+                stroke="#ea580c"
+                strokeWidth={1.8}
+                dot={false}
+                isAnimationActive={false}
+              />
+
+              {/* Predicted S3 Hilir Line */}
+              <Line
+                type="monotone"
+                dataKey="predictedS3"
+                name="Proyeksi S3 (cm)"
+                stroke="#f97316"
+                strokeWidth={1.6}
+                strokeDasharray="4 3"
+                dot={false}
+                isAnimationActive={false}
+              />
+
+              {/* LSTM Forecast S1 Dashed Line */}
               <Line
                 type="monotone"
                 dataKey="predictedLevel"
-                name="Prediksi LSTM (cm)"
+                name="Prediksi LSTM S1 (cm)"
                 stroke="#7c3aed"
                 strokeWidth={2.2}
                 strokeDasharray="5 4"

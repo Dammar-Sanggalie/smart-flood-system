@@ -227,8 +227,22 @@ export default function TankConfigForm({
         </div>
       </div>
 
-      {/* Timing */}
+      {/* Spatial Hydraulics */}
       <div className="pt-2 border-t border-slate-100">
+
+        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-2.5">
+          3-Sensor Spatial & Flat Floodplain Hydraulics
+        </span>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+          <FieldInput label="Jarak S1 → S2" name="distanceS1ToS2Cm" value={formValues.distanceS1ToS2Cm ?? 40} unit="cm" onChange={handleChange} min={5} />
+          <FieldInput label="Jarak S2 → S3" name="distanceS2ToS3Cm" value={formValues.distanceS2ToS3Cm ?? 50} unit="cm" onChange={handleChange} min={5} />
+          <FieldInput label="Bibir Tanggul" name="spillwayCrestPercent" value={formValues.spillwayCrestPercent ?? 70} unit="%" onChange={handleChange} min={20} max={99} />
+          <FieldInput label="Lebar Dataran" name="floodplainWidthCm" value={formValues.floodplainWidthCm ?? 50} unit="cm" onChange={handleChange} min={10} />
+          <FieldInput label="Kemiringan S0" name="channelSlope" value={formValues.channelSlope ?? 0.008} unit="m/m" step={0.001} onChange={handleChange} min={0.001} />
+          <FieldInput label="Manning n" name="manningN" value={formValues.manningN ?? 0.025} unit="n" step={0.005} onChange={handleChange} min={0.005} />
+        </div>
+
+        {/* Timing */}
         <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-2.5">
           Watchdog Protocol
         </span>

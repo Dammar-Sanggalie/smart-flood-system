@@ -334,55 +334,36 @@ Cek:
 ## Struktur Folder
 
 ```
-smart-flood-system/
+SmartFloodSystem/
+├── Proposal_Smart_Flood_Typst/       # Proposal Penelitian (Typst + PDF)
+├── Laporan_Smart_Flood_Typst/        # Laporan Penelitian 5 Bab (1 folder resmi)
+├── Artikel_Smart_Flood_Typst/        # Artikel Ilmiah 2-Kolom IEEE/SINTA (Typst + PDF)
+├── esp32/
+│   ├── smart_flood_esp32.ino         # Firmware 3-Sensor TDMA (S1, S2, S3)
+│   └── wokwi/                        # Arsip proyek simulasi Wokwi (diagram.json, sketch.ino)
+├── ai/
+│   ├── train_lstm.py                 # Pelatihan LSTM (BPTT + Adam)
+│   └── eval_results.json             # Metrik evaluasi held-out test set
 ├── backend/
-│   ├── cmd/server/main.go          # Entry point
+│   ├── cmd/server/main.go            # Entry point peladen Go (:8080)
 │   ├── internal/
-│   │   ├── config/config.go        # Environment config
-│   │   ├── models/models.go        # Data structures
-│   │   ├── calculation/water.go    # Water math formulas
-│   │   ├── calculation/water_test.go # Unit tests
-│   │   ├── mqtt/client.go          # MQTT subscriber
-│   │   ├── service/service.go      # Business logic
-│   │   ├── storage/sqlite.go       # SQLite operations
-│   │   ├── api/handlers.go         # HTTP handlers
-│   │   └── api/router.go           # Route setup
-│   ├── data/                       # SQLite database (gitignored)
-│   ├── go.mod
-│   ├── .env.example
-│   └── .env                        # Local config (gitignored)
+│   │   ├── ai/                       # LSTM in-process, celeritas/runout spasial & Sitrep BNPB
+│   │   ├── calculation/              # Rumus ketinggian air, pelimpah & hidraulika Manning
+│   │   ├── config/                   # Konfigurasi environment
+│   │   ├── models/                   # Struktur payload multi-sensor & forecast
+│   │   ├── mqtt/                     # Subscriber MQTT
+│   │   ├── service/                  # Logika bisnis + SSE + simulator gelombang 3-zona
+│   │   ├── storage/                  # SQLite WAL + migrasi otomatis
+│   │   └── api/                      # Handler HTTP & router
+│   └── data/                         # Database SQLite lokal (gitignored)
 ├── frontend/
-│   ├── app/
-│   │   ├── layout.tsx              # Root layout
-│   │   ├── page.tsx                # Dashboard page
-│   │   └── globals.css
-│   ├── components/
-│   │   ├── DashboardHeader.tsx
-│   │   ├── ConnectionStatus.tsx
-│   │   ├── MetricCard.tsx
-│   │   ├── MetricGrid.tsx
-│   │   ├── TankVisualization.tsx   # R3F wrapper
-│   │   ├── TankScene.tsx           # R3F scene
-│   │   ├── WaterLevelChart.tsx
-│   │   ├── ActivityLog.tsx
-│   │   ├── TankConfigForm.tsx
-│   │   ├── StatusBadge.tsx
-│   │   ├── DemoModeBanner.tsx
-│   │   ├── LoadingState.tsx
-│   │   └── ErrorState.tsx
-│   ├── hooks/
-│   │   ├── useSSE.ts
-│   │   └── useTankData.ts
-│   ├── lib/
-│   │   ├── api.ts
-│   │   ├── calculations.ts
-│   │   └── utils.ts
-│   ├── types/index.ts
-│   ├── package.json
-│   ├── .env.example
-│   └── .env.local                  # Local config (gitignored)
+│   ├── app/page.tsx                  # Dashboard utama Next.js 14
+│   ├── components/                   # 3D Twin 3-Zona, Chart LSTM, SpatialRunoutPanel, Sitrep AI
+│   ├── hooks/                        # useSSE & useTankData
+│   └── lib/                          # REST client & perhitungan lokal
 ├── docs/
 │   ├── architecture.md
+│   ├── bom-wiring-3sensor.md         # Rancangan 3-sensor TDMA, BOM biaya & wiring GPIO
 │   ├── mqtt-payload.md
 │   └── testing.md
 └── README.md
@@ -395,12 +376,16 @@ smart-flood-system/
 | Method | Endpoint | Deskripsi |
 |--------|----------|-----------|
 | GET | /api/health | Status kesehatan backend |
-| GET | /api/status | Status koneksi + pembacaan terbaru |
-| GET | /api/readings/latest | Pembacaan sensor terbaru |
-| GET | /api/readings/history | Histori pembacaan (limit & offset) |
-| GET | /api/config | Konfigurasi tangki saat ini |
-| PUT | /api/config | Update konfigurasi tangki |
-| GET | /api/events | SSE stream untuk update real-time |
+| GET | /api/status | Status koneksi + pembacaan 3-sensor terbaru |
+| GET | /api/readings/latest | Pembacaan sensor terbaru (`S1`, `S2`, `S3`) |
+| GET | /api/readings | Histori pembacaan (`limit` & `offset`) |
+| POST | /api/readings | Ingesti telemetri HTTP langsung dari ESP32 |
+| GET | /api/config | Konfigurasi geometri tangki & hidraulika dataran |
+| PUT | /api/config | Update konfigurasi tangki & jarak antar sensor |
+| GET | /api/forecast | Proyeksi LSTM 30 langkah, ETTF, kecepatan & jarak runout |
+| POST | /api/sitrep | Generator laporan situasi kebencanaan BNPB/BPBD otomatis |
+| POST | /api/chat | Asisten tanya jawab taktis berbasis data live |
+| GET | /api/events | SSE stream real-time (`reading` & `forecast`) |
 
 ---
 

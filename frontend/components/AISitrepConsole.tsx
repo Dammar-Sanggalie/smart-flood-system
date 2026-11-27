@@ -32,6 +32,7 @@ interface ChatMessage {
 }
 
 const QUICK_PROMPTS = [
+  'Seberapa cepat luapan datar & sejauh apa jaraknya?',
   'Kapan perkiraan air meluap (ETTF)?',
   'Berapa sisa kapasitas reservoir?',
   'Apa rekomendasi SOP saat ini?',

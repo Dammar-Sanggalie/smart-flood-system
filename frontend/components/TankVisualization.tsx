@@ -8,7 +8,7 @@ import { useState, useCallback } from 'react';
 import { RotateCcw, AlertTriangle, Clock, Compass, Layers } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import StatusBadge from './StatusBadge';
-import type { SensorReading, TankConfig, WaterStatus } from '@/types';
+import type { ForecastResponse, SensorReading, TankConfig, WaterStatus } from '@/types';
 
 const TankScene = dynamic(() => import('./TankScene'), {
   ssr: false,
@@ -24,21 +24,23 @@ const TankScene = dynamic(() => import('./TankScene'), {
 
 interface TankVisualizationProps {
   reading: SensorReading | null;
+  forecast?: ForecastResponse | null;
   config: TankConfig | null;
 }
 
 const DEFAULT_CONFIG: TankConfig = {
   lengthCm: 100,
-  widthCm: 60,
-  depthCm: 80,
-  sensorHeightCm: 90,
+  widthCm: 50,
+  depthCm: 100,
+  sensorHeightCm: 100,
   warnThresholdPercent: 60,
-  dangerThresholdPercent: 85,
+  dangerThresholdPercent: 80,
   staleTimeoutSeconds: 30,
 };
 
 export default function TankVisualization({
   reading,
+  forecast,
   config,
 }: TankVisualizationProps) {
   const [resetKey, setResetKey] = useState(0);
@@ -48,6 +50,9 @@ export default function TankVisualization({
   const isStale = reading?.isStale ?? false;
   const fillPercentage = sensorValid && !isStale ? (reading?.fillPercentage ?? 0) : 0;
   const waterLevelCm = sensorValid && !isStale ? (reading?.waterLevelCm ?? 0) : 0;
+  const waterLevelS2Cm = sensorValid && !isStale ? (reading?.waterLevelS2Cm ?? 0) : 0;
+  const waterLevelS3Cm = sensorValid && !isStale ? (reading?.waterLevelS3Cm ?? 0) : 0;
+  const spilloverActive = reading?.spilloverActive ?? false;
   const distanceCm = reading?.distanceCm ?? 0;
   const status: WaterStatus = reading?.calculatedStatus ?? 'UNKNOWN';
 
@@ -106,7 +111,12 @@ export default function TankVisualization({
           <TankScene
             distanceCm={distanceCm}
             waterLevelCm={waterLevelCm}
+            waterLevelS2Cm={waterLevelS2Cm}
+            waterLevelS3Cm={waterLevelS3Cm}
             fillPercentage={fillPercentage}
+            spilloverActive={spilloverActive}
+            estimatedRunoutCm={forecast?.spatial?.estimatedRunoutCm}
+            totalReachCm={forecast?.spatial?.totalReachCm}
             tankConfig={tankConfig}
             sensorValid={sensorValid}
             isStale={isStale}
@@ -119,7 +129,7 @@ export default function TankVisualization({
           <div className="absolute top-3 left-3 z-20 bg-white/90 backdrop-blur-md rounded-lg px-3 py-2 border border-slate-200/80 shadow-xs flex items-center gap-3">
             <div>
               <p className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">
-                Water Level
+                S1 Hulu
               </p>
               <p className="text-sm font-bold font-mono text-slate-900">
                 {waterLevelCm.toFixed(1)} <span className="text-xs font-normal text-slate-500">cm</span>
@@ -127,11 +137,20 @@ export default function TankVisualization({
             </div>
             <div className="w-[1px] h-6 bg-slate-200" />
             <div>
-              <p className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">
-                Fill Volume
+              <p className="text-[10px] uppercase tracking-wider font-semibold text-teal-600">
+                S2 Pelimpah
               </p>
-              <p className="text-sm font-bold font-mono text-sky-600">
-                {fillPercentage.toFixed(1)} <span className="text-xs font-normal text-slate-500">%</span>
+              <p className="text-sm font-bold font-mono text-teal-700">
+                {waterLevelS2Cm.toFixed(1)} <span className="text-xs font-normal text-slate-500">cm</span>
+              </p>
+            </div>
+            <div className="w-[1px] h-6 bg-slate-200" />
+            <div>
+              <p className="text-[10px] uppercase tracking-wider font-semibold text-amber-600">
+                S3 Hilir
+              </p>
+              <p className="text-sm font-bold font-mono text-amber-700">
+                {waterLevelS3Cm.toFixed(1)} <span className="text-xs font-normal text-slate-500">cm</span>
               </p>
             </div>
           </div>

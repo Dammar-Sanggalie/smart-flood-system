@@ -7,8 +7,8 @@ water-level sequences (0 - 100 cm).
 Outputs:
   1. backend/internal/ai/lstm_weights.json  (embedded directly in Go backend)
   2. ai/eval_results.json                   (exact train/val/test metrics)
-  3. Laporan_Penelitian_Smart_Flood_Typst/figure/lstm-training-loss.png
-  4. Laporan_Penelitian_Smart_Flood_Typst/figure/lstm-forecast-eval.png
+  3. Laporan_Smart_Flood_Typst/figure/lstm-training-loss.png
+  4. Laporan_Smart_Flood_Typst/figure/lstm-forecast-eval.png
 """
 
 import json
@@ -389,7 +389,7 @@ def main():
         json.dump(eval_summary, f, indent=2)
 
     # Generate high-resolution report figures
-    fig_dir = os.path.join(root, "Laporan_Penelitian_Smart_Flood_Typst", "figure")
+    fig_dir = os.path.join(root, "Laporan_Smart_Flood_Typst", "figure")
     os.makedirs(fig_dir, exist_ok=True)
 
     # Plot 1: Training & Validation Loss

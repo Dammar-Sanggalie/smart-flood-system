@@ -61,9 +61,10 @@ func NewService(cfg *config.Config, db *storage.DB) *Service {
 		log.Printf("[Service] Could not load config from DB: %v — using defaults", err)
 	}
 	if dbCfg != nil {
-		s.tankConfig = dbCfg
+		norm := calculation.NormalizeTankConfig(dbCfg)
+		s.tankConfig = &norm
 	} else {
-		s.tankConfig = &models.TankConfig{
+		norm := calculation.NormalizeTankConfig(&models.TankConfig{
 			LengthCm:            cfg.DefaultTankLength,
 			WidthCm:             cfg.DefaultTankWidth,
 			DepthCm:             cfg.DefaultTankDepth,
@@ -71,7 +72,8 @@ func NewService(cfg *config.Config, db *storage.DB) *Service {
 			WarnThresholdPct:    cfg.DefaultWarnThreshold,
 			DangerThresholdPct:  cfg.DefaultDangerThreshold,
 			StaleTimeoutSeconds: cfg.DefaultStaleTimeout,
-		}
+		})
+		s.tankConfig = &norm
 	}
 
 	return s
@@ -106,11 +108,42 @@ func (s *Service) ProcessMQTTMessage(payload []byte) {
 	}
 
 	s.mu.RLock()
-	cfg := s.tankConfig
+	normCfg := calculation.NormalizeTankConfig(s.tankConfig)
 	s.mu.RUnlock()
 
-	waterLevel, fillPct, volumeLiters, capacityLiters := calculation.CalculateAll(p.DistanceCm, cfg)
-	calcStatus := calculation.DetermineCalculatedStatus(fillPct, cfg)
+	distS1 := p.DistanceCm
+	if p.DistanceS1Cm != nil && calculation.IsValidDistance(*p.DistanceS1Cm) {
+		distS1 = *p.DistanceS1Cm
+	}
+	waterLevel, fillPct, volumeLiters, capacityLiters := calculation.CalculateAll(distS1, &normCfg)
+	calcStatus := calculation.DetermineCalculatedStatus(fillPct, &normCfg)
+
+	var distS2, distS3, lvlS2, lvlS3 float64
+	var validS2, validS3 bool
+	if p.DistanceS2Cm != nil && calculation.IsValidDistance(*p.DistanceS2Cm) {
+		distS2 = *p.DistanceS2Cm
+		lvlS2 = calculation.CalculateWaterLevel(distS2, normCfg.SensorHeightS2Cm, normCfg.DepthCm)
+		validS2 = p.SensorValidS2 == nil || *p.SensorValidS2
+	} else {
+		distS2 = normCfg.SensorHeightS2Cm
+	}
+	if p.DistanceS3Cm != nil && calculation.IsValidDistance(*p.DistanceS3Cm) {
+		distS3 = *p.DistanceS3Cm
+		lvlS3 = calculation.CalculateWaterLevel(distS3, normCfg.SensorHeightS3Cm, normCfg.DepthCm)
+		validS3 = p.SensorValidS3 == nil || *p.SensorValidS3
+	} else {
+		distS3 = normCfg.SensorHeightS3Cm
+	}
+
+	// Escalate multi-zone status if downstream floodplain S3 or spillway S2 shows water
+	if validS3 && lvlS3 >= 5.0 {
+		calcStatus = "DANGER"
+	} else if validS2 && lvlS2 >= 3.0 && calcStatus == "SAFE" {
+		calcStatus = "WARNING"
+	}
+
+	crestCm := normCfg.DepthCm * (normCfg.SpillwayCrestPct / 100.0)
+	spillActive := (waterLevel > crestCm) || (validS2 && lvlS2 >= 2.0)
 
 	now := time.Now().UTC()
 
@@ -126,6 +159,10 @@ func (s *Service) ProcessMQTTMessage(payload []byte) {
 	if p.SensorValid != nil {
 		sensorValid = *p.SensorValid
 	}
+	validS1 := sensorValid
+	if p.SensorValidS1 != nil {
+		validS1 = *p.SensorValidS1
+	}
 
 	var uptimeSeconds int64
 	if p.UptimeSeconds != nil {
@@ -134,14 +171,24 @@ func (s *Service) ProcessMQTTMessage(payload []byte) {
 
 	r := &models.SensorReading{
 		DeviceID:         p.DeviceID,
-		DistanceCm:       p.DistanceCm,
+		DistanceCm:       distS1,
+		DistanceS1Cm:     distS1,
+		DistanceS2Cm:     distS2,
+		DistanceS3Cm:     distS3,
 		WaterLevelCm:     waterLevel,
+		WaterLevelS1Cm:   waterLevel,
+		WaterLevelS2Cm:   lvlS2,
+		WaterLevelS3Cm:   lvlS3,
 		FillPercentage:   fillPct,
 		VolumeLiters:     volumeLiters,
 		CapacityLiters:   capacityLiters,
 		DeviceStatus:     p.Status,
 		CalculatedStatus: calcStatus,
 		SensorValid:      sensorValid,
+		SensorValidS1:    validS1,
+		SensorValidS2:    validS2,
+		SensorValidS3:    validS3,
+		SpilloverActive:  spillActive,
 		IsStale:          false,
 		UptimeSeconds:    uptimeSeconds,
 		Timestamp:        ts,
@@ -188,26 +235,39 @@ func (s *Service) GetConfig() *models.TankConfig {
 // UpdateConfig validates, persists, and applies a new tank configuration.
 // If there is an existing reading it is recalculated with the new config and broadcast.
 func (s *Service) UpdateConfig(cfg *models.TankConfig) error {
-	if err := validateConfig(cfg); err != nil {
+	norm := calculation.NormalizeTankConfig(cfg)
+	if err := validateConfig(&norm); err != nil {
 		return err
 	}
 
-	if err := s.db.SaveConfig(cfg); err != nil {
+	if err := s.db.SaveConfig(&norm); err != nil {
 		return fmt.Errorf("service: save config: %w", err)
 	}
 
 	s.mu.Lock()
-	s.tankConfig = cfg
+	s.tankConfig = &norm
 
 	// Recalculate the last reading with the new config dimensions.
 	if s.lastReading != nil {
 		r := s.lastReading
-		wl, fillPct, vol, cap := calculation.CalculateAll(r.DistanceCm, cfg)
+		wl, fillPct, vol, cap := calculation.CalculateAll(r.DistanceCm, &norm)
 		r.WaterLevelCm = wl
+		r.WaterLevelS1Cm = wl
 		r.FillPercentage = fillPct
 		r.VolumeLiters = vol
 		r.CapacityLiters = cap
-		r.CalculatedStatus = calculation.DetermineCalculatedStatus(fillPct, cfg)
+		if r.SensorValidS2 {
+			r.WaterLevelS2Cm = calculation.CalculateWaterLevel(r.DistanceS2Cm, norm.SensorHeightS2Cm, norm.DepthCm)
+		}
+		if r.SensorValidS3 {
+			r.WaterLevelS3Cm = calculation.CalculateWaterLevel(r.DistanceS3Cm, norm.SensorHeightS3Cm, norm.DepthCm)
+		}
+		crestCm := norm.DepthCm * (norm.SpillwayCrestPct / 100.0)
+		r.SpilloverActive = (wl > crestCm) || (r.SensorValidS2 && r.WaterLevelS2Cm >= 2.0)
+		r.CalculatedStatus = calculation.DetermineCalculatedStatus(fillPct, &norm)
+		if r.SensorValidS3 && r.WaterLevelS3Cm >= 5.0 {
+			r.CalculatedStatus = "DANGER"
+		}
 	}
 	s.mu.Unlock()
 
@@ -472,22 +532,56 @@ func (s *Service) demoGenerator(ctx context.Context, start time.Time) {
 }
 
 func buildDemoReading(elapsed float64, ts time.Time, cfg *models.TankConfig) models.SensorReading {
-	// Oscillate between 20 and 90 cm (period ≈ 60 s).
-	distanceCm := 55.0 + 35.0*math.Sin(2*math.Pi*elapsed/60.0)
-	waterLevel, fillPct, volumeLiters, capacityLiters := calculation.CalculateAll(distanceCm, cfg)
-	calcStatus := calculation.DetermineCalculatedStatus(fillPct, cfg)
+	norm := calculation.NormalizeTankConfig(cfg)
+	// Upstream S1 (Hulu): oscillates between ~20 cm and ~92 cm over a 64 s hydrological surge cycle.
+	waveAt := func(t float64) float64 {
+		dist := 54.0 + 36.0*math.Sin(2*math.Pi*t/64.0)
+		return calculation.CalculateWaterLevel(dist, norm.SensorHeightCm, norm.DepthCm)
+	}
+
+	distS1 := 54.0 + 36.0*math.Sin(2*math.Pi*elapsed/64.0)
+	waterLevel, fillPct, volumeLiters, capacityLiters := calculation.CalculateAll(distS1, &norm)
+	crestCm := norm.DepthCm * (norm.SpillwayCrestPct / 100.0)
+
+	// Mid-channel Spillway S2 (lagged 4s behind S1 excess above spillway crest)
+	lagS2 := math.Max(0, waveAt(elapsed-4.0)-crestCm)
+	lvlS2 := calculation.ClampFloat(lagS2*1.15, 0, norm.DepthCm*0.45)
+	distS2 := calculation.ClampFloat(norm.SensorHeightS2Cm-lvlS2, 2.0, norm.SensorHeightS2Cm)
+
+	// Downstream Floodplain S3 (lagged 9s behind S1 excess, attenuated spread across flat zone)
+	lagS3 := math.Max(0, waveAt(elapsed-9.0)-crestCm)
+	lvlS3 := calculation.ClampFloat(lagS3*0.62, 0, norm.DepthCm*0.30)
+	distS3 := calculation.ClampFloat(norm.SensorHeightS3Cm-lvlS3, 2.0, norm.SensorHeightS3Cm)
+
+	spillActive := (waterLevel > crestCm) || (lvlS2 >= 2.0)
+	calcStatus := calculation.DetermineCalculatedStatus(fillPct, &norm)
+	if lvlS3 >= 5.0 {
+		calcStatus = "DANGER"
+	} else if lvlS2 >= 3.0 && calcStatus == "SAFE" {
+		calcStatus = "WARNING"
+	}
 
 	return models.SensorReading{
 		ID:               0,
-		DeviceID:         "demo-device",
-		DistanceCm:       distanceCm,
-		WaterLevelCm:     waterLevel,
+		DeviceID:         "demo-3sensor-array",
+		DistanceCm:       math.Round(distS1*10) / 10,
+		DistanceS1Cm:     math.Round(distS1*10) / 10,
+		DistanceS2Cm:     math.Round(distS2*10) / 10,
+		DistanceS3Cm:     math.Round(distS3*10) / 10,
+		WaterLevelCm:     math.Round(waterLevel*10) / 10,
+		WaterLevelS1Cm:   math.Round(waterLevel*10) / 10,
+		WaterLevelS2Cm:   math.Round(lvlS2*10) / 10,
+		WaterLevelS3Cm:   math.Round(lvlS3*10) / 10,
 		FillPercentage:   fillPct,
 		VolumeLiters:     volumeLiters,
 		CapacityLiters:   capacityLiters,
 		DeviceStatus:     calcStatus,
 		CalculatedStatus: calcStatus,
 		SensorValid:      true,
+		SensorValidS1:    true,
+		SensorValidS2:    true,
+		SensorValidS3:    true,
+		SpilloverActive:  spillActive,
 		IsStale:          false,
 		UptimeSeconds:    int64(elapsed),
 		Timestamp:        ts,

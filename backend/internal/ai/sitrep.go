@@ -163,13 +163,22 @@ func (g *SitrepGenerator) buildRuleGroundedSitrep(
 	}
 
 	summary := fmt.Sprintf(
-		"Pos pantau %s melaporkan elevasi muka air %.1f cm (kapasitas terisi %.1f%% atau %.1f L dari %.1f L) pada %s. Status operasional saat ini: %s.",
-		deviceID, waterLevel, fillPct, volumeL, capL, localTime, alertBadge,
+		"Pos pantau %s melaporkan tinggi air Zona 1 (Hulu S1) %.1f cm (kapasitas %.1f%% / %.1f L dari %.1f L), Zona 2 (Pelimpah S2) %.1f cm, dan Zona 3 (Dataran Hilir S3) %.1f cm pada %s. Status operasional: %s.",
+		deviceID, waterLevel, fillPct, volumeL, capL, s2Lvl(reading), s3Lvl(reading), localTime, alertBadge,
 	)
 
+	spatialNarrative := ""
+	if forecast != nil && forecast.Spatial != nil {
+		sp := forecast.Spatial
+		spatialNarrative = fmt.Sprintf(
+			" Model hidraulika Manning + propagasi 3-sensor mendeteksi status jangkauan **%s**: kecepatan rambat luapan datar diperkirakan **%.1f cm/dtk** (%.2f m/dtk) dengan estimasi jarak jangkauan genangan **%.1f cm** (%.2f m) dan ETA mencapai hilir S3: %s.",
+			sp.ZoneReachStatus, sp.WaveVelocityCmPerSec, sp.WaveVelocityMPerSec, sp.EstimatedRunoutCm, sp.EstimatedRunoutMeters, sp.ETAS3Label,
+		)
+	}
+
 	predictive := fmt.Sprintf(
-		"Analisis deret waktu LSTM menunjukkan laju perubahan air %s. Proyeksi horizon menengah (+15 step) diperkirakan berada pada %.1f cm dan horizon akhir (+30 step) mencapai %.1f cm terhadap ambang kritis %.1f cm. Estimasi waktu menuju luapan (ETTF): %s.",
-		rateStr, h15, h30, dangerCm, ettfLabel,
+		"Analisis deret waktu LSTM menunjukkan laju perubahan air %s dengan proyeksi +15 step %.1f cm dan +30 step sebesar %.1f cm (ambang kritis %.1f cm; ETTF: %s).%s",
+		rateStr, h15, h30, dangerCm, ettfLabel, spatialNarrative,
 	)
 
 	var sop []string
@@ -264,6 +273,17 @@ func (g *SitrepGenerator) buildGroundedChatAnswer(
 		depth = cfg.DepthCm
 	}
 
+	if strings.Contains(ql, "kecepatan") || strings.Contains(ql, "cepat") || strings.Contains(ql, "jarak") || strings.Contains(ql, "sejauh") || strings.Contains(ql, "datar") || strings.Contains(ql, "s2") || strings.Contains(ql, "s3") || strings.Contains(ql, "lokasi") {
+		if forecast != nil && forecast.Spatial != nil {
+			sp := forecast.Spatial
+			return fmt.Sprintf(
+				"Analisis propagasi **3-Sensor (S1 Hulu -> S2 Pelimpah -> S3 Dataran)**: S2=%.1f cm, S3=%.1f cm. Kecepatan rambat air di bidang datar adalah **%.1f cm/dtk** (%.2f m/dtk) dengan jangkauan genangan terestimasi **%.1f cm** (%.2f m). Status zona: **%s** (ETA ke S2: %s; ETA ke S3: %s).",
+				sp.CurrentS2LevelCm, sp.CurrentS3LevelCm, sp.WaveVelocityCmPerSec, sp.WaveVelocityMPerSec,
+				sp.EstimatedRunoutCm, sp.EstimatedRunoutMeters, sp.ZoneReachStatus, sp.ETAS2Label, sp.ETAS3Label,
+			)
+		}
+	}
+
 	if strings.Contains(ql, "kapan") || strings.Contains(ql, "ettf") || strings.Contains(ql, "meluap") || strings.Contains(ql, "bahaya") {
 		if forecast == nil {
 			return "Data telemetri belum cukup untuk menjalankan proyeksi LSTM."
@@ -322,19 +342,42 @@ func (g *SitrepGenerator) buildGroundedChatAnswer(
 	)
 }
 
+func s2Lvl(r *models.SensorReading) float64 {
+	if r == nil {
+		return 0
+	}
+	return r.WaterLevelS2Cm
+}
+
+func s3Lvl(r *models.SensorReading) float64 {
+	if r == nil {
+		return 0
+	}
+	return r.WaterLevelS3Cm
+}
+
 func buildSitrepPrompt(r *models.SensorReading, f *models.ForecastResponse, cfg *models.TankConfig, note string) string {
 	lvl, fill, status := 0.0, 0.0, "UNKNOWN"
 	if r != nil {
 		lvl, fill, status = r.WaterLevelCm, r.FillPercentage, r.CalculatedStatus
 	}
 	rate, ettf, h30 := 0.0, "N/A", lvl
+	spatialLine := ""
 	if f != nil {
 		rate, ettf, h30 = f.RateOfRiseCmPerMin, f.ETTFLabel, f.Horizon30StepCm
+		if f.Spatial != nil {
+			spatialLine = fmt.Sprintf(
+				"\n- S2 Pelimpah: %.1f cm, S3 Dataran Hilir: %.1f cm\n- Kecepatan luapan datar: %.1f cm/dtk (%.2f m/dtk)\n- Jarak jangkauan banjir terestimasi: %.1f cm (%.2f m)",
+				f.Spatial.CurrentS2LevelCm, f.Spatial.CurrentS3LevelCm,
+				f.Spatial.WaveVelocityCmPerSec, f.Spatial.WaveVelocityMPerSec,
+				f.Spatial.EstimatedRunoutCm, f.Spatial.EstimatedRunoutMeters,
+			)
+		}
 	}
 	return fmt.Sprintf(
 		"Anda adalah analis operasi darurat BPBD/BNPB. Susun laporan Sitrep singkat berbahasa Indonesia yang terstruktur (Ringkasan, Prediksi LSTM, Rekomendasi SOP, Draf WA Warga) HANYA berdasarkan fakta berikut tanpa mengarang angka:\n"+
-			"- Tinggi air: %.1f cm (%.1f%%)\n- Status: %s\n- Laju kenaikan: %+.2f cm/menit\n- Prediksi +30 step: %.1f cm\n- Estimasi ETTF: %s\n- Catatan operator: %s",
-		lvl, fill, status, rate, h30, ettf, note,
+			"- Tinggi air S1 Hulu: %.1f cm (%.1f%%)\n- Status: %s\n- Laju kenaikan: %+.2f cm/menit\n- Prediksi +30 step: %.1f cm\n- Estimasi ETTF: %s%s\n- Catatan operator: %s",
+		lvl, fill, status, rate, h30, ettf, spatialLine, note,
 	)
 }
 

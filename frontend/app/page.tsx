@@ -23,6 +23,7 @@ import DashboardHeader from '@/components/DashboardHeader';
 import MetricGrid from '@/components/MetricGrid';
 import TankVisualization from '@/components/TankVisualization';
 import WaterLevelChart from '@/components/WaterLevelChart';
+import SpatialRunoutPanel from '@/components/SpatialRunoutPanel';
 import AISitrepConsole from '@/components/AISitrepConsole';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import ActivityLog from '@/components/ActivityLog';
@@ -365,7 +366,10 @@ export default function DashboardPage() {
             )}
 
             {/* 3D Digital Twin Reservoir */}
-            <TankVisualization reading={reading} config={config} />
+            <TankVisualization reading={reading} forecast={forecast} config={config} />
+
+            {/* 3-Sensor Spatial Wavefront & Runout */}
+            <SpatialRunoutPanel reading={reading} forecast={forecast} config={config} />
           </div>
         )}
 
@@ -379,6 +383,8 @@ export default function DashboardPage() {
               dangerThreshold={config?.dangerThresholdPercent}
               tankDepthCm={config?.depthCm}
             />
+
+            <SpatialRunoutPanel reading={reading} forecast={forecast} config={config} />
 
             <AISitrepConsole reading={reading} forecast={forecast} />
 
@@ -434,7 +440,7 @@ export default function DashboardPage() {
           <div className="space-y-8 animate-fade-in">
             {/* Top Row: Side-by-side 3D Digital Twin & Hydrograph + LSTM Forecast Chart */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-              <TankVisualization reading={reading} config={config} />
+              <TankVisualization reading={reading} forecast={forecast} config={config} />
               <WaterLevelChart
                 history={history}
                 forecast={forecast}
@@ -444,6 +450,9 @@ export default function DashboardPage() {
                 heightClass="h-[340px] sm:h-[380px]"
               />
             </div>
+
+            {/* 3-Sensor Spatial Propagation & Flat-Plain Flood Extent */}
+            <SpatialRunoutPanel reading={reading} forecast={forecast} config={config} />
 
             {/* Middle Row 1: Full Telemetry Metric Cards */}
             <div>
