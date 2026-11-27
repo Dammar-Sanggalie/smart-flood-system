@@ -6,11 +6,18 @@
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { useSSE } from './useSSE';
-import { fetchConfig, fetchHistory, fetchStatus, updateConfig as apiUpdateConfig } from '@/lib/api';
+import {
+  fetchConfig,
+  fetchForecast,
+  fetchHistory,
+  fetchStatus,
+  updateConfig as apiUpdateConfig,
+} from '@/lib/api';
 import { generateId } from '@/lib/utils';
 import type {
   ActivityLogEntry,
   AppMode,
+  ForecastResponse,
   MQTTConnectionStatus,
   SensorReading,
   SSEEvent,
@@ -27,6 +34,7 @@ const MAX_LOG_ENTRIES = 100;
 // ── State ─────────────────────────────────────────
 export interface TankDataState {
   reading: SensorReading | null;
+  forecast: ForecastResponse | null;
   config: TankConfig | null;
   status: StatusResponse | null;
   history: SensorReading[];
@@ -45,6 +53,7 @@ type Action =
   | { type: 'SET_CONFIG'; payload: TankConfig }
   | { type: 'SET_STATUS'; payload: StatusResponse }
   | { type: 'SET_HISTORY'; payload: SensorReading[] }
+  | { type: 'SET_FORECAST'; payload: ForecastResponse | null }
   | { type: 'SET_SSE_STATUS'; payload: TankDataState['sseStatus'] }
   | { type: 'NEW_READING'; payload: SensorReading }
   | { type: 'MARK_STALE' }
@@ -71,6 +80,8 @@ function reducer(state: TankDataState, action: Action): TankDataState {
       };
     case 'SET_HISTORY':
       return { ...state, history: action.payload };
+    case 'SET_FORECAST':
+      return { ...state, forecast: action.payload };
     case 'SET_SSE_STATUS':
       return { ...state, sseStatus: action.payload };
     case 'NEW_READING': {
@@ -101,6 +112,7 @@ function reducer(state: TankDataState, action: Action): TankDataState {
 // ── Initial State ─────────────────────────────────
 const initialState: TankDataState = {
   reading: null,
+  forecast: null,
   config: null,
   status: null,
   history: [],
@@ -148,10 +160,11 @@ export function useTankData(): TankDataState & {
     dispatch({ type: 'SET_ERROR', payload: null });
 
     try {
-      const [configData, statusData, historyData] = await Promise.all([
+      const [configData, statusData, historyData, forecastData] = await Promise.all([
         fetchConfig(),
         fetchStatus(),
         fetchHistory(MAX_HISTORY),
+        fetchForecast(),
       ]);
 
       if (!mountedRef.current) return;
@@ -161,6 +174,7 @@ export function useTankData(): TankDataState & {
       if (historyData.length) {
         dispatch({ type: 'SET_HISTORY', payload: historyData });
       }
+      if (forecastData) dispatch({ type: 'SET_FORECAST', payload: forecastData });
 
       addLog('Dashboard initialized', 'system', 'info');
     } catch (err) {
@@ -223,6 +237,13 @@ export function useTankData(): TankDataState & {
               'connection',
               connData.mqttStatus === 'connected' ? 'success' : 'warning',
             );
+          }
+          break;
+        }
+        case 'forecast': {
+          const fcData = event.data as ForecastResponse;
+          if (fcData && Array.isArray(fcData.points)) {
+            dispatch({ type: 'SET_FORECAST', payload: fcData });
           }
           break;
         }

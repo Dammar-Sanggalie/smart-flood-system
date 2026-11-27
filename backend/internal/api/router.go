@@ -18,6 +18,9 @@ func NewRouter(svc *service.Service, cfg *config.Config) http.Handler {
 	mux.HandleFunc("/api/readings/latest", LatestReadingHandler(svc))
 	mux.HandleFunc("/api/readings", readingsRouter(svc)) // GET = history, POST = ingest
 	mux.HandleFunc("/api/config", configRouter(svc))     // GET + PUT on same path
+	mux.HandleFunc("/api/forecast", ForecastHandler(svc))
+	mux.HandleFunc("/api/sitrep", SitrepHandler(svc))
+	mux.HandleFunc("/api/chat", ChatHandler(svc))
 	mux.HandleFunc("/api/events", SSEHandler(svc))
 
 	// Wrap with CORS middleware.

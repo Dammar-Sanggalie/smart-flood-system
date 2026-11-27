@@ -23,6 +23,7 @@ import DashboardHeader from '@/components/DashboardHeader';
 import MetricGrid from '@/components/MetricGrid';
 import TankVisualization from '@/components/TankVisualization';
 import WaterLevelChart from '@/components/WaterLevelChart';
+import AISitrepConsole from '@/components/AISitrepConsole';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import ActivityLog from '@/components/ActivityLog';
 import TankConfigForm from '@/components/TankConfigForm';
@@ -258,6 +259,7 @@ function WaitingBanner() {
 export default function DashboardPage() {
   const {
     reading,
+    forecast,
     config,
     status,
     history,
@@ -367,14 +369,18 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* TAB 2: ANALYTICS (Focus: Historical Hydrograph Chart) */}
+        {/* TAB 2: ANALYTICS (Focus: Historical Hydrograph + LSTM Forecast + GenAI Console) */}
         {activeTab === 'analytics' && (
           <div className="space-y-8 animate-fade-in">
             <WaterLevelChart
               history={history}
+              forecast={forecast}
               warnThreshold={config?.warnThresholdPercent}
               dangerThreshold={config?.dangerThresholdPercent}
+              tankDepthCm={config?.depthCm}
             />
+
+            <AISitrepConsole reading={reading} forecast={forecast} />
 
             {/* Quick telemetry summary cards */}
             {reading && <MetricGrid reading={reading} config={config} />}
@@ -426,18 +432,20 @@ export default function DashboardPage() {
         {/* TAB 4: ALL PANELS (Expansive Multi-column Grid) */}
         {activeTab === 'all' && (
           <div className="space-y-8 animate-fade-in">
-            {/* Top Row: Side-by-side 3D Digital Twin & Hydrograph Telemetry Chart */}
+            {/* Top Row: Side-by-side 3D Digital Twin & Hydrograph + LSTM Forecast Chart */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
               <TankVisualization reading={reading} config={config} />
               <WaterLevelChart
                 history={history}
+                forecast={forecast}
                 warnThreshold={config?.warnThresholdPercent}
                 dangerThreshold={config?.dangerThresholdPercent}
-                heightClass="h-[360px] sm:h-[400px]"
+                tankDepthCm={config?.depthCm}
+                heightClass="h-[340px] sm:h-[380px]"
               />
             </div>
 
-            {/* Middle Row: Full Telemetry Metric Cards */}
+            {/* Middle Row 1: Full Telemetry Metric Cards */}
             <div>
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -449,6 +457,16 @@ export default function DashboardPage() {
               ) : (
                 <WaitingBanner />
               )}
+            </div>
+
+            {/* Middle Row 2: GenAI Sitrep Advisor & Tactical AI Chat */}
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Kecerdasan Analitik: Laporan Darurat Otomatis & Asisten AI
+                </h3>
+              </div>
+              <AISitrepConsole reading={reading} forecast={forecast} />
             </div>
 
             {/* Bottom Row: Hardware Calibration & System Audit Trail */}

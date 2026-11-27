@@ -5,6 +5,9 @@ import type {
   SensorReading,
   TankConfig,
   StatusResponse,
+  ForecastResponse,
+  SitrepResponse,
+  ChatResponse,
 } from '@/types';
 
 const API_BASE =
@@ -115,4 +118,60 @@ export async function updateConfig(config: TankConfig): Promise<TankConfig> {
     throw new Error(text || `HTTP ${res.status}`);
   }
   return await unwrap<TankConfig>(res);
+}
+
+// ── /api/forecast GET ─────────────────────────────
+export async function fetchForecast(): Promise<ForecastResponse | null> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE}/api/forecast`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await unwrap<ForecastResponse>(res);
+  } catch (err) {
+    console.error('[api] fetchForecast error:', err);
+    return null;
+  }
+}
+
+// ── /api/sitrep POST ──────────────────────────────
+export async function generateSitrep(
+  operatorNote = '',
+): Promise<SitrepResponse | null> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE}/api/sitrep`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ operatorNote }),
+      },
+      12000,
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await unwrap<SitrepResponse>(res);
+  } catch (err) {
+    console.error('[api] generateSitrep error:', err);
+    return null;
+  }
+}
+
+// ── /api/chat POST ────────────────────────────────
+export async function askFloodChat(
+  question: string,
+): Promise<ChatResponse | null> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE}/api/chat`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question }),
+      },
+      12000,
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await unwrap<ChatResponse>(res);
+  } catch (err) {
+    console.error('[api] askFloodChat error:', err);
+    return null;
+  }
 }

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"smartflood/backend/internal/ai"
 	"smartflood/backend/internal/calculation"
 	"smartflood/backend/internal/config"
 	"smartflood/backend/internal/models"
@@ -24,21 +25,34 @@ type Service struct {
 	mu               sync.RWMutex
 	tankConfig       *models.TankConfig
 	lastReading      *models.SensorReading
+	lastForecast     *models.ForecastResponse
 	lastMsgAt        *time.Time
 	mqttStatus       string
 	sseClients       map[chan SSEEvent]struct{}
 	db               *storage.DB
 	appCfg           *config.Config
 	realDataReceived bool // set true when any real (non-demo) reading arrives
+	demoHistory      []models.SensorReading
+	lstmModel        *ai.LSTMModel
+	sitrepGen        *ai.SitrepGenerator
 }
 
 // NewService creates a Service and loads tank config from the database (or falls back to defaults).
 func NewService(cfg *config.Config, db *storage.DB) *Service {
+	lstmModel, err := ai.NewLSTMModel()
+	if err != nil {
+		log.Printf("[Service] Warning: could not load LSTM model: %v", err)
+	} else {
+		log.Println("[Service] In-process LSTM forecasting model loaded")
+	}
+
 	s := &Service{
 		mqttStatus: "disconnected",
 		sseClients: make(map[chan SSEEvent]struct{}),
 		db:         db,
 		appCfg:     cfg,
+		lstmModel:  lstmModel,
+		sitrepGen:  ai.NewSitrepGenerator(),
 	}
 
 	// Try to load persisted tank config; fall back to application defaults.
@@ -67,8 +81,9 @@ func NewService(cfg *config.Config, db *storage.DB) *Service {
 func (s *Service) Start(ctx context.Context) {
 	go s.staleChecker(ctx)
 	if s.appCfg.DemoMode {
-		log.Println("[Service] Demo mode active — generating synthetic sensor data")
-		go s.demoGenerator(ctx)
+		log.Println("[Service] Demo mode active — seeding warmup window & generating synthetic sensor data")
+		startOrigin := s.seedDemoWarmup()
+		go s.demoGenerator(ctx, startOrigin)
 	}
 }
 
@@ -145,12 +160,8 @@ func (s *Service) ProcessMQTTMessage(payload []byte) {
 	s.realDataReceived = true
 	s.mu.Unlock()
 
-	// Push to all SSE subscribers.
-	s.BroadcastSSE(SSEEvent{
-		Type:      "reading",
-		Data:      r,
-		Timestamp: now,
-	})
+	// Refresh LSTM forecast and broadcast both reading and forecast events.
+	s.publishReadingAndForecast(r, now)
 
 	log.Printf("[Service] Reading processed: device=%q dist=%.1fcm level=%.1fcm fill=%.1f%% status=%s",
 		r.DeviceID, r.DistanceCm, r.WaterLevelCm, r.FillPercentage, r.CalculatedStatus)
@@ -230,9 +241,86 @@ func (s *Service) GetStatus() models.StatusResponse {
 	}
 }
 
-// GetHistory delegates to the storage layer.
+// GetHistory returns readings newest-first, using demo ring buffer while in active demo mode.
 func (s *Service) GetHistory(limit, offset int) ([]models.SensorReading, error) {
+	s.mu.RLock()
+	useDemo := s.appCfg.DemoMode && !s.realDataReceived && len(s.demoHistory) > 0
+	if useDemo {
+		total := len(s.demoHistory)
+		if offset >= total {
+			s.mu.RUnlock()
+			return []models.SensorReading{}, nil
+		}
+		end := offset + limit
+		if end > total {
+			end = total
+		}
+		out := make([]models.SensorReading, end-offset)
+		copy(out, s.demoHistory[offset:end])
+		s.mu.RUnlock()
+		return out, nil
+	}
+	s.mu.RUnlock()
 	return s.db.GetHistory(limit, offset)
+}
+
+// GetForecast returns the latest LSTM forecast or computes one on-demand from history.
+func (s *Service) GetForecast() *models.ForecastResponse {
+	if s.lstmModel == nil {
+		return nil
+	}
+	readings, err := s.GetHistory(30, 0)
+	if err != nil {
+		readings = nil
+	}
+	s.mu.RLock()
+	cfg := s.tankConfig
+	cached := s.lastForecast
+	s.mu.RUnlock()
+
+	if len(readings) == 0 && cached != nil {
+		return cached
+	}
+	fc := s.lstmModel.Predict(readings, cfg)
+	s.mu.Lock()
+	s.lastForecast = fc
+	s.mu.Unlock()
+	return fc
+}
+
+// GenerateSitrep builds a situational report grounded in live sensor reading + LSTM forecast.
+func (s *Service) GenerateSitrep(operatorNote string) *models.SitrepResponse {
+	fc := s.GetForecast()
+	s.mu.RLock()
+	reading := s.lastReading
+	cfg := s.tankConfig
+	s.mu.RUnlock()
+	return s.sitrepGen.GenerateSitrep(reading, fc, cfg, operatorNote)
+}
+
+// AnswerChat answers operator questions grounded in current telemetry and LSTM forecast.
+func (s *Service) AnswerChat(question string) *models.ChatResponse {
+	fc := s.GetForecast()
+	s.mu.RLock()
+	reading := s.lastReading
+	cfg := s.tankConfig
+	s.mu.RUnlock()
+	return s.sitrepGen.AnswerQuestion(question, reading, fc, cfg)
+}
+
+func (s *Service) publishReadingAndForecast(r *models.SensorReading, now time.Time) {
+	s.BroadcastSSE(SSEEvent{
+		Type:      "reading",
+		Data:      r,
+		Timestamp: now,
+	})
+	if fc := s.GetForecast(); fc != nil {
+		s.BroadcastSSE(SSEEvent{
+			Type:      "forecast",
+			Data:      fc,
+			Timestamp: now,
+		})
+	}
 }
 
 // SetMQTTStatus is called by the MQTT client to update connection status.
@@ -325,14 +413,30 @@ func (s *Service) staleChecker(ctx context.Context) {
 	}
 }
 
-// demoGenerator produces synthetic sensor readings every 2 seconds.
-// The simulated distance oscillates sinusoidally between 20 cm and 90 cm.
-// Demo readings are NOT persisted to the database.
-func (s *Service) demoGenerator(ctx context.Context) {
+func (s *Service) seedDemoWarmup() time.Time {
+	nowInit := time.Now().UTC()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cfgInit := s.tankConfig
+	const seedCount = 25
+	s.demoHistory = make([]models.SensorReading, 0, 100)
+	for i := seedCount - 1; i >= 0; i-- {
+		ts := nowInit.Add(-time.Duration(i*2) * time.Second)
+		elapsedSec := float64(seedCount-1-i) * 2.0
+		rec := buildDemoReading(elapsedSec, ts, cfgInit)
+		s.demoHistory = append([]models.SensorReading{rec}, s.demoHistory...)
+	}
+	latest := s.demoHistory[0]
+	s.lastReading = &latest
+	s.lastMsgAt = &nowInit
+	return nowInit.Add(-time.Duration(seedCount-1) * 2 * time.Second)
+}
+
+// demoGenerator emits synthetic readings every 2 seconds after warm-up seeding.
+func (s *Service) demoGenerator(ctx context.Context, start time.Time) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
-
-	start := time.Now()
 
 	for {
 		select {
@@ -349,47 +453,45 @@ func (s *Service) demoGenerator(ctx context.Context) {
 			cfg := s.tankConfig
 			s.mu.RUnlock()
 
-			elapsed := time.Since(start).Seconds()
-
-			// Oscillate between 20 and 90 cm (period ≈ 60 s).
-			// sin goes -1…+1; scale to 35 amplitude around midpoint 55.
-			distanceCm := 55.0 + 35.0*math.Sin(2*math.Pi*elapsed/60.0)
-
-			waterLevel, fillPct, volumeLiters, capacityLiters := calculation.CalculateAll(distanceCm, cfg)
-			calcStatus := calculation.DetermineCalculatedStatus(fillPct, cfg)
-
 			now := time.Now().UTC()
-			sensorValid := true
+			elapsed := now.Sub(start).Seconds()
+			rec := buildDemoReading(elapsed, now, cfg)
 
-			r := &models.SensorReading{
-				ID:               0, // not persisted
-				DeviceID:         "demo-device",
-				DistanceCm:       distanceCm,
-				WaterLevelCm:     waterLevel,
-				FillPercentage:   fillPct,
-				VolumeLiters:     volumeLiters,
-				CapacityLiters:   capacityLiters,
-				DeviceStatus:     calcStatus,
-				CalculatedStatus: calcStatus,
-				SensorValid:      sensorValid,
-				IsStale:          false,
-				UptimeSeconds:    int64(elapsed),
-				Timestamp:        now,
-				ReceivedAt:       now,
-			}
-
-			// Update in-memory state so /api/readings/latest returns demo data.
 			s.mu.Lock()
-			s.lastReading = r
+			s.lastReading = &rec
 			s.lastMsgAt = &now
+			s.demoHistory = append([]models.SensorReading{rec}, s.demoHistory...)
+			if len(s.demoHistory) > 100 {
+				s.demoHistory = s.demoHistory[:100]
+			}
 			s.mu.Unlock()
 
-			s.BroadcastSSE(SSEEvent{
-				Type:      "reading",
-				Data:      r,
-				Timestamp: now,
-			})
+			s.publishReadingAndForecast(&rec, now)
 		}
+	}
+}
+
+func buildDemoReading(elapsed float64, ts time.Time, cfg *models.TankConfig) models.SensorReading {
+	// Oscillate between 20 and 90 cm (period ≈ 60 s).
+	distanceCm := 55.0 + 35.0*math.Sin(2*math.Pi*elapsed/60.0)
+	waterLevel, fillPct, volumeLiters, capacityLiters := calculation.CalculateAll(distanceCm, cfg)
+	calcStatus := calculation.DetermineCalculatedStatus(fillPct, cfg)
+
+	return models.SensorReading{
+		ID:               0,
+		DeviceID:         "demo-device",
+		DistanceCm:       distanceCm,
+		WaterLevelCm:     waterLevel,
+		FillPercentage:   fillPct,
+		VolumeLiters:     volumeLiters,
+		CapacityLiters:   capacityLiters,
+		DeviceStatus:     calcStatus,
+		CalculatedStatus: calcStatus,
+		SensorValid:      true,
+		IsStale:          false,
+		UptimeSeconds:    int64(elapsed),
+		Timestamp:        ts,
+		ReceivedAt:       ts,
 	}
 }
 

@@ -226,6 +226,54 @@ func sendSSE(w http.ResponseWriter, flusher http.Flusher, event models.SSEEvent)
 	flusher.Flush()
 }
 
+// ─── AI Analytics & Sitrep Handlers ──────────────────────────────────────────
+
+// ForecastHandler handles GET /api/forecast.
+func ForecastHandler(svc *service.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			fail(w, http.StatusMethodNotAllowed, "use GET")
+			return
+		}
+		fc := svc.GetForecast()
+		if fc == nil {
+			fail(w, http.StatusServiceUnavailable, "forecast model unavailable")
+			return
+		}
+		ok(w, fc)
+	}
+}
+
+// SitrepHandler handles POST /api/sitrep (and GET for quick preview).
+func SitrepHandler(svc *service.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req models.SitrepRequest
+		if r.Method == http.MethodPost && r.Body != nil {
+			_ = json.NewDecoder(r.Body).Decode(&req)
+		} else if r.Method != http.MethodGet && r.Method != http.MethodPost {
+			fail(w, http.StatusMethodNotAllowed, "use POST or GET")
+			return
+		}
+		ok(w, svc.GenerateSitrep(req.OperatorNote))
+	}
+}
+
+// ChatHandler handles POST /api/chat.
+func ChatHandler(svc *service.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			fail(w, http.StatusMethodNotAllowed, "use POST")
+			return
+		}
+		var req models.ChatRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			fail(w, http.StatusBadRequest, "invalid JSON payload")
+			return
+		}
+		ok(w, svc.AnswerChat(req.Question))
+	}
+}
+
 // ─── Query-string helpers ────────────────────────────────────────────────────
 
 // queryInt parses a query-string integer parameter, returning defaultVal when absent.
