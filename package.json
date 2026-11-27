@@ -1,0 +1,13 @@
+{
+  "name": "smart-flood-system-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smart Flood Detection System - Full Workspace",
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "start": "npm --prefix frontend run start",
+    "backend": "node scripts/mock-backend.js",
+    "dev:backend": "node scripts/mock-backend.js"
+  }
+}

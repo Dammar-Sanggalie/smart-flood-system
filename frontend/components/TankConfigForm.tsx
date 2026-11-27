@@ -143,21 +143,21 @@ export default function TankConfigForm({
     }
   };
 
-  const presetDemoBucket: TankConfig = {
+  const presetMaketDaratan15cm: TankConfig = {
     lengthCm: 35,
     widthCm: 25,
     depthCm: 30,
     sensorHeightCm: 30,
     sensorHeightS2Cm: 30,
     sensorHeightS3Cm: 30,
-    distanceS1ToS2Cm: 25,
-    distanceS2ToS3Cm: 25,
-    spillwayCrestPercent: 50,
+    distanceS1ToS2Cm: 20,
+    distanceS2ToS3Cm: 30,
+    spillwayCrestPercent: 50, // 50% dari 30cm = 15cm (daratan sejajar 15cm dari sensor)
     floodplainWidthCm: 25,
     channelSlope: 0.008,
     manningN: 0.025,
-    warnThresholdPercent: 50,
-    dangerThresholdPercent: 66,
+    warnThresholdPercent: 33.3, // Jarak air 20 cm ke sensor (air 10cm)
+    dangerThresholdPercent: 50.0, // Jarak air 15 cm ke sensor (air 15cm = daratan)
     staleTimeoutSeconds: 30,
   };
 
@@ -234,6 +234,37 @@ export default function TankConfigForm({
   );
   const disabled = isSaving || isLoading;
 
+  // Jarak fisik sensor ke permukaan air (cm) yang bersesuaian dengan ambang persentase
+  const currentDangerDistCm = Math.max(
+    0,
+    parseFloat((formValues.sensorHeightCm - (formValues.depthCm * formValues.dangerThresholdPercent / 100)).toFixed(1))
+  );
+  const currentWarnDistCm = Math.max(
+    0,
+    parseFloat((formValues.sensorHeightCm - (formValues.depthCm * formValues.warnThresholdPercent / 100)).toFixed(1))
+  );
+
+  const handleDistanceDirectChange = (type: 'danger' | 'warn', distCm: number) => {
+    if (formValues.depthCm <= 0) return;
+    const targetLevel = formValues.sensorHeightCm - distCm;
+    const newPct = parseFloat(((targetLevel / formValues.depthCm) * 100).toFixed(1));
+    if (type === 'danger') {
+      const clampedPct = Math.max(1, Math.min(100, newPct));
+      setFormValues((prev) => ({
+        ...prev,
+        dangerThresholdPercent: clampedPct,
+        spillwayCrestPercent: clampedPct,
+      }));
+    } else {
+      const clampedPct = Math.max(1, Math.min(99, newPct));
+      setFormValues((prev) => ({
+        ...prev,
+        warnThresholdPercent: clampedPct,
+      }));
+    }
+    setSaveStatus('idle');
+  };
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="p-2.5 rounded-xl bg-sky-50/80 border border-sky-200/80 space-y-2">
@@ -244,11 +275,14 @@ export default function TankConfigForm({
           <button
             type="button"
             disabled={disabled}
-            onClick={() => applyPreset(presetDemoBucket)}
-            className="text-left px-2.5 py-2 rounded-lg bg-white hover:bg-sky-50 border border-sky-200 transition-colors cursor-pointer disabled:opacity-50"
+            onClick={() => applyPreset(presetMaketDaratan15cm)}
+            className="text-left px-2.5 py-2 rounded-lg bg-white hover:bg-sky-50 border border-sky-300 transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
           >
-            <div className="text-[11px] font-bold text-slate-900">Bak Demo Meja (30 cm)</div>
-            <div className="text-[10px] text-slate-500">Sesuai sketch_oct16a: Siaga 15cm · Bahaya 10cm</div>
+            <div className="text-[11px] font-bold text-sky-950 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              Maket Demo (Daratan 15 cm · Siaga 20 cm)
+            </div>
+            <div className="text-[10px] text-slate-500 mt-0.5">Sesuai setup hardware kamu: Daratan 15cm · Siaga 20cm</div>
           </button>
           <button
             type="button"
@@ -259,6 +293,73 @@ export default function TankConfigForm({
             <div className="text-[11px] font-bold text-slate-900">Rig Akrilik Lab (100 cm)</div>
             <div className="text-[10px] text-slate-500">Skala penuh: Siaga 60% · Bahaya 80%</div>
           </button>
+        </div>
+      </div>
+
+      {/* KALIBRASI CEPAT JARAK SENSOR KE DARATAN */}
+      <div className="p-3.5 rounded-xl bg-gradient-to-br from-amber-50/90 to-sky-50/80 border border-amber-200/90 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+            <Sliders size={13} className="text-amber-600" />
+            <span>Kalibrasi Jarak Sensor ke Daratan (Dinamis)</span>
+          </div>
+          <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+            Auto-Sync
+          </span>
+        </div>
+
+        <p className="text-[11px] text-slate-600 leading-relaxed">
+          Ukur langsung dengan penggaris jarak sensor ke bibir wadah (daratan). Sistem otomatis menyesuaikan ambang batas peringatan dan perhitungan luapan!
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1.5 bg-white p-2.5 rounded-lg border border-slate-200/80 shadow-xs">
+            <label className="text-[11px] font-bold text-rose-800 flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-rose-500" />
+              Jarak Sensor ke Daratan (Bahaya/Banjir)
+            </label>
+            <div className="relative flex items-center">
+              <input
+                type="number"
+                step={0.5}
+                min={2}
+                max={formValues.sensorHeightCm - 1}
+                value={currentDangerDistCm}
+                onChange={(e) => handleDistanceDirectChange('danger', parseFloat(e.target.value) || 0)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-3 pr-12 py-1.5 text-xs font-mono font-bold text-slate-900 focus:bg-white focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
+              />
+              <span className="absolute right-3 text-[11px] font-mono text-slate-400">cm</span>
+            </div>
+            <span className="text-[10px] text-slate-500">Air sejajar daratan jika jarak sensor &le; {currentDangerDistCm} cm (Buzzer ON)</span>
+          </div>
+
+          <div className="flex flex-col gap-1.5 bg-white p-2.5 rounded-lg border border-slate-200/80 shadow-xs">
+            <label className="text-[11px] font-bold text-amber-800 flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              Jarak Sensor Ambang Siaga (Kuning)
+            </label>
+            <div className="relative flex items-center">
+              <input
+                type="number"
+                step={0.5}
+                min={currentDangerDistCm + 0.5}
+                max={formValues.sensorHeightCm - 1}
+                value={currentWarnDistCm}
+                onChange={(e) => handleDistanceDirectChange('warn', parseFloat(e.target.value) || 0)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-3 pr-12 py-1.5 text-xs font-mono font-bold text-slate-900 focus:bg-white focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
+              />
+              <span className="absolute right-3 text-[11px] font-mono text-slate-400">cm</span>
+            </div>
+            <span className="text-[10px] text-slate-500">Status siaga jika jarak sensor {currentDangerDistCm} &ndash; {currentWarnDistCm} cm</span>
+          </div>
+        </div>
+
+        <div className="p-2 rounded-lg bg-white/90 border border-slate-200/80 text-[11px] font-medium text-slate-700 flex items-center gap-2">
+          <span className="text-emerald-700 font-bold">&gt; {currentWarnDistCm} cm: AMAN</span>
+          <span className="text-slate-300">|</span>
+          <span className="text-amber-700 font-bold">{currentDangerDistCm}&ndash;{currentWarnDistCm} cm: SIAGA</span>
+          <span className="text-slate-300">|</span>
+          <span className="text-rose-700 font-bold">&le; {currentDangerDistCm} cm: BAHAYA</span>
         </div>
       </div>
 
