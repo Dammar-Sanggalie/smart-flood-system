@@ -110,6 +110,7 @@ export type LogSeverity = 'info' | 'warning' | 'error' | 'success';
 export interface SensorReading {
   id: number;
   deviceId: string;
+  activeSensor?: number;
   distanceCm: number;
   distanceS1Cm: number;
   distanceS2Cm: number;

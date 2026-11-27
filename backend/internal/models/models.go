@@ -4,10 +4,14 @@ package models
 import "time"
 
 // MQTTPayload represents the raw JSON payload received from the ESP32 sensor device.
-// Fields marked omitempty are optional — legacy single-sensor clients remain compatible.
+// Supports both sketch_oct16a schema (sensor1Cm..sensor3Cm, activeSensor) and distanceS1Cm..distanceS3Cm.
 type MQTTPayload struct {
 	DeviceID      string   `json:"deviceId"`
+	ActiveSensor  *int     `json:"activeSensor,omitempty"`
 	DistanceCm    float64  `json:"distanceCm"`
+	Sensor1Cm     *float64 `json:"sensor1Cm,omitempty"`
+	Sensor2Cm     *float64 `json:"sensor2Cm,omitempty"`
+	Sensor3Cm     *float64 `json:"sensor3Cm,omitempty"`
 	DistanceS1Cm  *float64 `json:"distanceS1Cm,omitempty"`
 	DistanceS2Cm  *float64 `json:"distanceS2Cm,omitempty"`
 	DistanceS3Cm  *float64 `json:"distanceS3Cm,omitempty"`
@@ -25,6 +29,7 @@ type MQTTPayload struct {
 type SensorReading struct {
 	ID               int64     `json:"id"`
 	DeviceID         string    `json:"deviceId"`
+	ActiveSensor     int       `json:"activeSensor"`
 	DistanceCm       float64   `json:"distanceCm"`
 	DistanceS1Cm     float64   `json:"distanceS1Cm"`
 	DistanceS2Cm     float64   `json:"distanceS2Cm"`

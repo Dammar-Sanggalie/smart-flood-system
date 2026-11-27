@@ -70,7 +70,64 @@ func TestHardwarePayloadSingleAndThreeSensorIngestion(t *testing.T) {
 			rErr.SensorValid, rErr.CalculatedStatus)
 	}
 
-	// 3. Verify NetworkInfo works cleanly
+	// 3. Simulate Kevin's sketch_oct16a.ino.ino exact JSON schema (sensor1Cm..sensor3Cm, activeSensor)
+	// in a 30 cm small demo bucket matching JARAK_SIAGA=15cm (50%) and JARAK_BAHAYA=10cm (66%)
+	smallCfg := svc.GetConfig()
+	smallCfg.DepthCm = 30
+	smallCfg.SensorHeightCm = 30
+	smallCfg.SensorHeightS2Cm = 30
+	smallCfg.SensorHeightS3Cm = 30
+	smallCfg.WarnThresholdPct = 50
+	smallCfg.DangerThresholdPct = 66
+	if err := svc.UpdateConfig(smallCfg); err != nil {
+		t.Fatalf("update small container config: %v", err)
+	}
+
+	kevinPayload := []byte(`{
+		"deviceId": "smartflood-esp32-01",
+		"activeSensor": 2,
+		"distanceCm": 8.5,
+		"sensor1Cm": 24.0,
+		"sensor2Cm": 8.5,
+		"sensor3Cm": 26.0,
+		"status": "DANGER",
+		"sensorValid": true,
+		"wifiConnected": true,
+		"uptimeSeconds": 50
+	}`)
+	rKevin, err := svc.ProcessSensorPayload(kevinPayload)
+	if err != nil {
+		t.Fatalf("expected sketch_oct16a payload to succeed, got: %v", err)
+	}
+	if rKevin.ActiveSensor != 2 || rKevin.WaterLevelS1Cm != 6.0 || rKevin.WaterLevelS2Cm != 21.5 || rKevin.WaterLevelS3Cm != 4.0 {
+		t.Fatalf("unexpected sketch_oct16a parsed levels: active=%d S1=%.1f S2=%.1f S3=%.1f",
+			rKevin.ActiveSensor, rKevin.WaterLevelS1Cm, rKevin.WaterLevelS2Cm, rKevin.WaterLevelS3Cm)
+	}
+	if rKevin.CalculatedStatus != "DANGER" || !rKevin.SensorValid {
+		t.Fatalf("expected DANGER from S2 8.5cm peak in 30cm bucket, got %s (valid=%v)", rKevin.CalculatedStatus, rKevin.SensorValid)
+	}
+
+	// 4. Verify partial hookup (only S2 plugged in, S1=-1.0) does not error out
+	partialPayload := []byte(`{
+		"deviceId": "smartflood-esp32-01",
+		"activeSensor": 2,
+		"distanceCm": 12.0,
+		"sensor1Cm": -1.0,
+		"sensor2Cm": 12.0,
+		"sensor3Cm": -1.0,
+		"status": "WARNING",
+		"sensorValid": true
+	}`)
+	rPartial, err := svc.ProcessSensorPayload(partialPayload)
+	if err != nil {
+		t.Fatalf("expected partial S2-only payload to succeed, got: %v", err)
+	}
+	if rPartial.SensorValidS1 || !rPartial.SensorValidS2 || rPartial.WaterLevelS2Cm != 18.0 || rPartial.CalculatedStatus != "WARNING" {
+		t.Fatalf("unexpected partial hookup result: validS1=%v validS2=%v S2=%.1f status=%s",
+			rPartial.SensorValidS1, rPartial.SensorValidS2, rPartial.WaterLevelS2Cm, rPartial.CalculatedStatus)
+	}
+
+	// 5. Verify NetworkInfo works cleanly
 	netInfo := svc.GetNetworkInfo()
 	if netInfo.Port == "" || netInfo.RecommendedHTTPEndpoint == "" {
 		t.Fatalf("expected non-empty network info: %+v", netInfo)

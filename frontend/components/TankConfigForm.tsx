@@ -114,9 +114,69 @@ export default function TankConfigForm({
   }, [config]);
 
   const handleChange = (name: keyof TankConfig, value: number) => {
-    setFormValues((prev) => ({ ...prev, [name]: value }));
+    setFormValues((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === 'sensorHeightCm'
+        ? { sensorHeightS2Cm: value, sensorHeightS3Cm: value }
+        : {}),
+    }));
     setErrors((prev) => ({ ...prev, [name]: undefined }));
     setSaveStatus('idle');
+  };
+
+  const applyPreset = async (preset: TankConfig) => {
+    setFormValues(preset);
+    setErrors({});
+    setIsSaving(true);
+    setSaveStatus('idle');
+    setSaveError('');
+    try {
+      await onSave(preset);
+      setSaveStatus('success');
+      setTimeout(() => setSaveStatus('idle'), 3000);
+    } catch (err) {
+      setSaveStatus('error');
+      setSaveError(err instanceof Error ? err.message : 'Gagal menerapkan preset');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const presetDemoBucket: TankConfig = {
+    lengthCm: 35,
+    widthCm: 25,
+    depthCm: 30,
+    sensorHeightCm: 30,
+    sensorHeightS2Cm: 30,
+    sensorHeightS3Cm: 30,
+    distanceS1ToS2Cm: 25,
+    distanceS2ToS3Cm: 25,
+    spillwayCrestPercent: 50,
+    floodplainWidthCm: 25,
+    channelSlope: 0.008,
+    manningN: 0.025,
+    warnThresholdPercent: 50,
+    dangerThresholdPercent: 66,
+    staleTimeoutSeconds: 30,
+  };
+
+  const presetLabRig: TankConfig = {
+    lengthCm: 100,
+    widthCm: 50,
+    depthCm: 100,
+    sensorHeightCm: 100,
+    sensorHeightS2Cm: 100,
+    sensorHeightS3Cm: 100,
+    distanceS1ToS2Cm: 40,
+    distanceS2ToS3Cm: 50,
+    spillwayCrestPercent: 70,
+    floodplainWidthCm: 50,
+    channelSlope: 0.008,
+    manningN: 0.025,
+    warnThresholdPercent: 60,
+    dangerThresholdPercent: 80,
+    staleTimeoutSeconds: 30,
   };
 
   const validate = (): boolean => {
@@ -176,6 +236,32 @@ export default function TankConfigForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="p-2.5 rounded-xl bg-sky-50/80 border border-sky-200/80 space-y-2">
+        <div className="text-[11px] font-semibold text-sky-900">
+          Preset Cepat Kalibrasi Perangkat
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => applyPreset(presetDemoBucket)}
+            className="text-left px-2.5 py-2 rounded-lg bg-white hover:bg-sky-50 border border-sky-200 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <div className="text-[11px] font-bold text-slate-900">Bak Demo Meja (30 cm)</div>
+            <div className="text-[10px] text-slate-500">Sesuai sketch_oct16a: Siaga 15cm · Bahaya 10cm</div>
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => applyPreset(presetLabRig)}
+            className="text-left px-2.5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <div className="text-[11px] font-bold text-slate-900">Rig Akrilik Lab (100 cm)</div>
+            <div className="text-[10px] text-slate-500">Skala penuh: Siaga 60% · Bahaya 80%</div>
+          </button>
+        </div>
+      </div>
+
       <div>
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5">
           <Sliders size={13} className="text-slate-400" />

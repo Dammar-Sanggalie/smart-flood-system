@@ -166,6 +166,33 @@ func (s *Service) ProcessMQTTMessage(payload []byte) {
 
 // ProcessSensorPayload parses, validates, computes 3-sensor hydraulics + LSTM forecast,
 // persists to SQLite, switches away from demo mode automatically, and broadcasts SSE.
+func firstFloatPtr(ptrs ...*float64) *float64 {
+	for _, p := range ptrs {
+		if p != nil {
+			return p
+		}
+	}
+	return nil
+}
+
+func resolveActiveSensor(explicit *int, d1, d2, d3 float64, v1, v2, v3 bool) int {
+	if explicit != nil && *explicit >= 1 && *explicit <= 3 {
+		return *explicit
+	}
+	bestID := 1
+	bestDist := 1e9
+	if v1 && d1 < bestDist {
+		bestID, bestDist = 1, d1
+	}
+	if v2 && d2 < bestDist {
+		bestID, bestDist = 2, d2
+	}
+	if v3 && d3 < bestDist {
+		bestID = 3
+	}
+	return bestID
+}
+
 func (s *Service) ProcessSensorPayload(payload []byte) (*models.SensorReading, error) {
 	var p models.MQTTPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -175,56 +202,107 @@ func (s *Service) ProcessSensorPayload(payload []byte) (*models.SensorReading, e
 		p.DeviceID = "smartflood-esp32-01"
 	}
 
-	distS1 := p.DistanceCm
-	if p.DistanceS1Cm != nil && calculation.IsValidDistance(*p.DistanceS1Cm) {
-		distS1 = *p.DistanceS1Cm
-	}
-
 	explicitInvalid := p.SensorValid != nil && !*p.SensorValid
-	if !explicitInvalid && !calculation.IsValidDistance(distS1) {
-		return nil, fmt.Errorf("invalid distanceCm=%v from device=%q", distS1, p.DeviceID)
-	}
 
 	s.mu.RLock()
 	normCfg := calculation.NormalizeTankConfig(s.tankConfig)
 	s.mu.RUnlock()
 
-	var waterLevel, fillPct, volumeLiters, capacityLiters float64
-	calcStatus := "INVALID"
-	if !explicitInvalid && calculation.IsValidDistance(distS1) {
-		waterLevel, fillPct, volumeLiters, capacityLiters = calculation.CalculateAll(distS1, &normCfg)
-		calcStatus = calculation.DetermineCalculatedStatus(fillPct, &normCfg)
+	var distS1, distS2, distS3 float64
+	var validS1, validS2, validS3 bool
+	var waterLevel, lvlS2, lvlS3, fillPct, volumeLiters, capacityLiters float64
+
+	// S1: supports distanceS1Cm (legacy/3-zone), sensor1Cm (sketch_oct16a), or single-sensor distanceCm.
+	if p1 := firstFloatPtr(p.DistanceS1Cm, p.Sensor1Cm); p1 != nil {
+		distS1 = *p1
+		if calculation.IsValidDistance(*p1) && (p.SensorValidS1 == nil || *p.SensorValidS1) && !explicitInvalid {
+			validS1 = true
+		}
 	} else {
-		capacityLiters = calculation.CalculateCapacityLiters(normCfg.LengthCm, normCfg.WidthCm, normCfg.DepthCm)
+		distS1 = p.DistanceCm
+		if !explicitInvalid && calculation.IsValidDistance(p.DistanceCm) && (p.SensorValidS1 == nil || *p.SensorValidS1) {
+			validS1 = true
+		}
 	}
 
-	var distS2, distS3, lvlS2, lvlS3 float64
-	var validS2, validS3 bool
-	if p.DistanceS2Cm != nil && calculation.IsValidDistance(*p.DistanceS2Cm) && (p.SensorValidS2 == nil || *p.SensorValidS2) {
-		distS2 = *p.DistanceS2Cm
+	// S2: supports distanceS2Cm or sensor2Cm (sketch_oct16a).
+	if p2 := firstFloatPtr(p.DistanceS2Cm, p.Sensor2Cm); p2 != nil && calculation.IsValidDistance(*p2) && (p.SensorValidS2 == nil || *p.SensorValidS2) && !explicitInvalid {
+		distS2 = *p2
 		lvlS2 = calculation.CalculateWaterLevel(distS2, normCfg.SensorHeightS2Cm, normCfg.DepthCm)
 		validS2 = true
 	} else {
 		distS2 = normCfg.SensorHeightS2Cm
 	}
-	if p.DistanceS3Cm != nil && calculation.IsValidDistance(*p.DistanceS3Cm) && (p.SensorValidS3 == nil || *p.SensorValidS3) {
-		distS3 = *p.DistanceS3Cm
+
+	// S3: supports distanceS3Cm or sensor3Cm (sketch_oct16a).
+	if p3 := firstFloatPtr(p.DistanceS3Cm, p.Sensor3Cm); p3 != nil && calculation.IsValidDistance(*p3) && (p.SensorValidS3 == nil || *p.SensorValidS3) && !explicitInvalid {
+		distS3 = *p3
 		lvlS3 = calculation.CalculateWaterLevel(distS3, normCfg.SensorHeightS3Cm, normCfg.DepthCm)
 		validS3 = true
 	} else {
 		distS3 = normCfg.SensorHeightS3Cm
 	}
 
-	if !explicitInvalid {
+	if !explicitInvalid && !validS1 && !validS2 && !validS3 && !calculation.IsValidDistance(p.DistanceCm) {
+		return nil, fmt.Errorf("invalid distanceCm=%v from device=%q", distS1, p.DeviceID)
+	}
+
+	calcStatus := "INVALID"
+	anyValid := !explicitInvalid && (validS1 || validS2 || validS3 || calculation.IsValidDistance(p.DistanceCm))
+	if anyValid {
+		tankDist := distS1
+		if !validS1 {
+			if validS2 {
+				tankDist = distS2
+			} else if validS3 {
+				tankDist = distS3
+			} else {
+				tankDist = p.DistanceCm
+			}
+		}
+		_, fpCalc, volCalc, capCalc := calculation.CalculateAll(tankDist, &normCfg)
+		capacityLiters = capCalc
+		if validS1 || calculation.IsValidDistance(p.DistanceCm) {
+			fillPct = fpCalc
+			volumeLiters = volCalc
+		}
+
+		peakFillPct := fillPct
+		if validS2 {
+			if pctS2 := calculation.CalculateFillPercentage(lvlS2, normCfg.DepthCm); pctS2 > peakFillPct {
+				peakFillPct = pctS2
+			}
+		}
+		if validS3 {
+			if pctS3 := calculation.CalculateFillPercentage(lvlS3, normCfg.DepthCm); pctS3 > peakFillPct {
+				peakFillPct = pctS3
+			}
+		}
+		calcStatus = calculation.DetermineCalculatedStatus(peakFillPct, &normCfg)
+
 		if validS3 && lvlS3 >= 5.0 {
 			calcStatus = "DANGER"
 		} else if validS2 && lvlS2 >= 3.0 && calcStatus == "SAFE" {
 			calcStatus = "WARNING"
 		}
+	} else {
+		capacityLiters = calculation.CalculateCapacityLiters(normCfg.LengthCm, normCfg.WidthCm, normCfg.DepthCm)
+	}
+
+	waterLevelS1 := 0.0
+	if validS1 {
+		waterLevelS1 = calculation.CalculateWaterLevel(distS1, normCfg.SensorHeightCm, normCfg.DepthCm)
+		waterLevel = waterLevelS1
+	} else if !explicitInvalid && (validS2 || validS3) {
+		if validS2 && (!validS3 || distS2 <= distS3) {
+			waterLevel = lvlS2
+		} else {
+			waterLevel = lvlS3
+		}
 	}
 
 	crestCm := normCfg.DepthCm * (normCfg.SpillwayCrestPct / 100.0)
-	spillActive := !explicitInvalid && ((waterLevel > crestCm) || (validS2 && lvlS2 >= 2.0))
+	spillActive := anyValid && ((waterLevelS1 > crestCm) || (validS2 && lvlS2 >= 2.0))
 
 	now := time.Now().UTC()
 	ts := now
@@ -234,10 +312,10 @@ func (s *Service) ProcessSensorPayload(payload []byte) (*models.SensorReading, e
 		}
 	}
 
-	sensorValid := !explicitInvalid
-	validS1 := sensorValid
-	if p.SensorValidS1 != nil {
-		validS1 = *p.SensorValidS1
+	activeSensor := resolveActiveSensor(p.ActiveSensor, distS1, distS2, distS3, validS1, validS2, validS3)
+	outDist := p.DistanceCm
+	if !calculation.IsValidDistance(outDist) {
+		outDist = distS1
 	}
 
 	var uptimeSeconds int64
@@ -247,12 +325,13 @@ func (s *Service) ProcessSensorPayload(payload []byte) (*models.SensorReading, e
 
 	r := &models.SensorReading{
 		DeviceID:         p.DeviceID,
-		DistanceCm:       distS1,
+		ActiveSensor:     activeSensor,
+		DistanceCm:       outDist,
 		DistanceS1Cm:     distS1,
 		DistanceS2Cm:     distS2,
 		DistanceS3Cm:     distS3,
 		WaterLevelCm:     waterLevel,
-		WaterLevelS1Cm:   waterLevel,
+		WaterLevelS1Cm:   waterLevelS1,
 		WaterLevelS2Cm:   lvlS2,
 		WaterLevelS3Cm:   lvlS3,
 		FillPercentage:   fillPct,
@@ -260,7 +339,7 @@ func (s *Service) ProcessSensorPayload(payload []byte) (*models.SensorReading, e
 		CapacityLiters:   capacityLiters,
 		DeviceStatus:     p.Status,
 		CalculatedStatus: calcStatus,
-		SensorValid:      sensorValid,
+		SensorValid:      anyValid,
 		SensorValidS1:    validS1,
 		SensorValidS2:    validS2,
 		SensorValidS3:    validS3,
@@ -292,8 +371,8 @@ func (s *Service) ProcessSensorPayload(payload []byte) (*models.SensorReading, e
 	}
 	s.publishReadingAndForecast(r, now)
 
-	log.Printf("[Service] Reading processed: device=%q valid=%v S1=%.1fcm S2=%.1fcm S3=%.1fcm status=%s",
-		r.DeviceID, r.SensorValid, r.WaterLevelS1Cm, r.WaterLevelS2Cm, r.WaterLevelS3Cm, r.CalculatedStatus)
+	log.Printf("[Service] Reading processed: device=%q active=S%d valid=%v S1=%.1fcm S2=%.1fcm S3=%.1fcm status=%s",
+		r.DeviceID, r.ActiveSensor, r.SensorValid, r.WaterLevelS1Cm, r.WaterLevelS2Cm, r.WaterLevelS3Cm, r.CalculatedStatus)
 	return r, nil
 }
 
@@ -333,7 +412,11 @@ func (s *Service) UpdateConfig(cfg *models.TankConfig) error {
 	// Recalculate the last reading with the new config dimensions.
 	if s.lastReading != nil {
 		r := s.lastReading
-		wl, fillPct, vol, cap := calculation.CalculateAll(r.DistanceCm, &norm)
+		s1Dist := r.DistanceS1Cm
+		if !calculation.IsValidDistance(s1Dist) {
+			s1Dist = r.DistanceCm
+		}
+		wl, fillPct, vol, cap := calculation.CalculateAll(s1Dist, &norm)
 		r.WaterLevelCm = wl
 		r.WaterLevelS1Cm = wl
 		r.FillPercentage = fillPct
@@ -345,11 +428,24 @@ func (s *Service) UpdateConfig(cfg *models.TankConfig) error {
 		if r.SensorValidS3 {
 			r.WaterLevelS3Cm = calculation.CalculateWaterLevel(r.DistanceS3Cm, norm.SensorHeightS3Cm, norm.DepthCm)
 		}
+		peakFillPct := fillPct
+		if r.SensorValidS2 {
+			if pctS2 := calculation.CalculateFillPercentage(r.WaterLevelS2Cm, norm.DepthCm); pctS2 > peakFillPct {
+				peakFillPct = pctS2
+			}
+		}
+		if r.SensorValidS3 {
+			if pctS3 := calculation.CalculateFillPercentage(r.WaterLevelS3Cm, norm.DepthCm); pctS3 > peakFillPct {
+				peakFillPct = pctS3
+			}
+		}
 		crestCm := norm.DepthCm * (norm.SpillwayCrestPct / 100.0)
 		r.SpilloverActive = (wl > crestCm) || (r.SensorValidS2 && r.WaterLevelS2Cm >= 2.0)
-		r.CalculatedStatus = calculation.DetermineCalculatedStatus(fillPct, &norm)
+		r.CalculatedStatus = calculation.DetermineCalculatedStatus(peakFillPct, &norm)
 		if r.SensorValidS3 && r.WaterLevelS3Cm >= 5.0 {
 			r.CalculatedStatus = "DANGER"
+		} else if r.SensorValidS2 && r.WaterLevelS2Cm >= 3.0 && r.CalculatedStatus == "SAFE" {
+			r.CalculatedStatus = "WARNING"
 		}
 	}
 	s.mu.Unlock()
@@ -712,6 +808,7 @@ func buildDemoReading(elapsed float64, ts time.Time, cfg *models.TankConfig) mod
 	return models.SensorReading{
 		ID:               0,
 		DeviceID:         "demo-3sensor-array",
+		ActiveSensor:     resolveActiveSensor(nil, distS1, distS2, distS3, true, true, true),
 		DistanceCm:       math.Round(distS1*10) / 10,
 		DistanceS1Cm:     math.Round(distS1*10) / 10,
 		DistanceS2Cm:     math.Round(distS2*10) / 10,

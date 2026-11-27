@@ -31,6 +31,7 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
     : null;
 
   const status = reading?.calculatedStatus ?? 'UNKNOWN';
+  const activeSensor = reading?.activeSensor ?? 1;
   const s1Lvl = reading ? (reading.waterLevelS1Cm || reading.waterLevelCm) : undefined;
   const s2Lvl = reading?.waterLevelS2Cm;
   const s3Lvl = reading?.waterLevelS3Cm;
@@ -71,10 +72,13 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
         icon={Droplets}
         status={status}
         isInvalid={showInvalid}
+        highlight={!showInvalid && Boolean(reading) && activeSensor === 1}
         iconBgClass="bg-sky-50 border-sky-200/80"
         iconColorClass="text-sky-600"
         subtext={
-          config
+          activeSensor === 1 && reading && !showInvalid
+            ? `Pemicu aktif · Jarak air ${formatNumber(reading.distanceS1Cm || reading.distanceCm, 1)} cm`
+            : config
             ? `Batas dalam tangki: ${config.depthCm} cm`
             : 'Tangki / Sungai Utama'
         }
@@ -88,10 +92,13 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
         icon={Waves}
         status={s2Lvl && s2Lvl >= 3 ? 'WARNING' : 'SAFE'}
         isInvalid={showInvalid}
+        highlight={!showInvalid && Boolean(reading) && activeSensor === 2}
         iconBgClass="bg-teal-50 border-teal-200/80"
         iconColorClass="text-teal-600"
         subtext={
-          config
+          activeSensor === 2 && reading && !showInvalid
+            ? `Pemicu aktif · Jarak sensor ${formatNumber(reading.distanceS2Cm, 1)} cm`
+            : config
             ? `Jarak ${config.distanceS1ToS2Cm ?? 40} cm dari Hulu S1`
             : 'Deteksi awal luapan tanggul'
         }
@@ -105,10 +112,13 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
         icon={MapPin}
         status={s3Lvl && s3Lvl >= 5 ? 'DANGER' : 'SAFE'}
         isInvalid={showInvalid}
+        highlight={!showInvalid && Boolean(reading) && activeSensor === 3}
         iconBgClass="bg-amber-50 border-amber-200/80"
         iconColorClass="text-amber-600"
         subtext={
-          config
+          activeSensor === 3 && reading && !showInvalid
+            ? `Pemicu aktif · Jarak sensor ${formatNumber(reading.distanceS3Cm, 1)} cm`
+            : config
             ? `Jarak ${(config.distanceS1ToS2Cm ?? 40) + (config.distanceS2ToS3Cm ?? 50)} cm dari Hulu`
             : 'Pemantauan banjir permukiman'
         }

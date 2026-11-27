@@ -49,6 +49,7 @@ func (d *DB) Init() error {
 CREATE TABLE IF NOT EXISTS readings (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,
     device_id          TEXT    NOT NULL,
+    active_sensor      INTEGER NOT NULL DEFAULT 1,
     distance_cm        REAL    NOT NULL,
     distance_s1_cm     REAL    NOT NULL DEFAULT 0,
     distance_s2_cm     REAL    NOT NULL DEFAULT 0,
@@ -102,6 +103,7 @@ CREATE TABLE IF NOT EXISTS config (
 
 	// Idempotent migrations if upgrading an existing single-sensor DB
 	readingMigrations := []string{
+		"ALTER TABLE readings ADD COLUMN active_sensor INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE readings ADD COLUMN distance_s1_cm REAL NOT NULL DEFAULT 0",
 		"ALTER TABLE readings ADD COLUMN distance_s2_cm REAL NOT NULL DEFAULT 0",
 		"ALTER TABLE readings ADD COLUMN distance_s3_cm REAL NOT NULL DEFAULT 0",
@@ -142,15 +144,15 @@ CREATE TABLE IF NOT EXISTS config (
 func (d *DB) SaveReading(r *models.SensorReading) error {
 	const q = `
 INSERT INTO readings
-    (device_id, distance_cm, distance_s1_cm, distance_s2_cm, distance_s3_cm,
+    (device_id, active_sensor, distance_cm, distance_s1_cm, distance_s2_cm, distance_s3_cm,
      water_level_cm, water_level_s1_cm, water_level_s2_cm, water_level_s3_cm,
      fill_percentage, volume_liters, capacity_liters, device_status, calculated_status,
      sensor_valid, sensor_valid_s1, sensor_valid_s2, sensor_valid_s3, spillover_active,
      uptime_seconds, timestamp, received_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 	res, err := d.db.Exec(q,
-		r.DeviceID,
+		r.DeviceID, r.ActiveSensor,
 		r.DistanceCm, r.DistanceS1Cm, r.DistanceS2Cm, r.DistanceS3Cm,
 		r.WaterLevelCm, r.WaterLevelS1Cm, r.WaterLevelS2Cm, r.WaterLevelS3Cm,
 		r.FillPercentage, r.VolumeLiters, r.CapacityLiters,
@@ -170,7 +172,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 }
 
 const selectReadingColumns = `
-SELECT id, device_id, distance_cm, distance_s1_cm, distance_s2_cm, distance_s3_cm,
+SELECT id, device_id, active_sensor, distance_cm, distance_s1_cm, distance_s2_cm, distance_s3_cm,
        water_level_cm, water_level_s1_cm, water_level_s2_cm, water_level_s3_cm,
        fill_percentage, volume_liters, capacity_liters, device_status, calculated_status,
        sensor_valid, sensor_valid_s1, sensor_valid_s2, sensor_valid_s3, spillover_active,
@@ -294,7 +296,7 @@ func scanReadingFromRows(row rowScanner) (*models.SensorReading, error) {
 	var tsStr, raStr string
 
 	err := row.Scan(
-		&r.ID, &r.DeviceID,
+		&r.ID, &r.DeviceID, &r.ActiveSensor,
 		&r.DistanceCm, &r.DistanceS1Cm, &r.DistanceS2Cm, &r.DistanceS3Cm,
 		&r.WaterLevelCm, &r.WaterLevelS1Cm, &r.WaterLevelS2Cm, &r.WaterLevelS3Cm,
 		&r.FillPercentage, &r.VolumeLiters, &r.CapacityLiters,
@@ -304,6 +306,9 @@ func scanReadingFromRows(row rowScanner) (*models.SensorReading, error) {
 	)
 	if err != nil {
 		return nil, err
+	}
+	if r.ActiveSensor == 0 {
+		r.ActiveSensor = 1
 	}
 
 	r.SensorValid = sv != 0

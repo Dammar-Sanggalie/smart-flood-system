@@ -156,7 +156,7 @@ export default function TankVisualization({
           <div className="absolute top-3 left-3 z-20 bg-white/95 backdrop-blur-md rounded-lg px-3 py-2 border border-slate-200/80 shadow-xs flex items-center gap-3">
             <div>
               <p className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">
-                S1 Hulu
+                S1 Hulu {(reading.activeSensor ?? 1) === 1 ? '●' : ''}
               </p>
               <p className="text-sm font-bold font-mono text-slate-900">
                 {waterLevelCm.toFixed(1)} <span className="text-xs font-normal text-slate-500">cm</span>
@@ -165,7 +165,7 @@ export default function TankVisualization({
             <div className="w-[1px] h-6 bg-slate-200" />
             <div>
               <p className="text-[10px] uppercase tracking-wider font-semibold text-teal-600">
-                S2 Pelimpah
+                S2 Pelimpah {reading.activeSensor === 2 ? '●' : ''}
               </p>
               <p className="text-sm font-bold font-mono text-teal-700">
                 {waterLevelS2Cm.toFixed(1)} <span className="text-xs font-normal text-slate-500">cm</span>
@@ -174,7 +174,7 @@ export default function TankVisualization({
             <div className="w-[1px] h-6 bg-slate-200" />
             <div>
               <p className="text-[10px] uppercase tracking-wider font-semibold text-amber-600">
-                S3 Hilir
+                S3 Hilir {reading.activeSensor === 3 ? '●' : ''}
               </p>
               <p className="text-sm font-bold font-mono text-amber-700">
                 {waterLevelS3Cm.toFixed(1)} <span className="text-xs font-normal text-slate-500">cm</span>

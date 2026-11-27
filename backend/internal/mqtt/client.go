@@ -151,6 +151,12 @@ func (c *Client) messageCallback(_ pahomqtt.Client, msg pahomqtt.Message) {
 	dist := payload.DistanceCm
 	if payload.DistanceS1Cm != nil && calculation.IsValidDistance(*payload.DistanceS1Cm) {
 		dist = *payload.DistanceS1Cm
+	} else if payload.Sensor1Cm != nil && calculation.IsValidDistance(*payload.Sensor1Cm) {
+		dist = *payload.Sensor1Cm
+	} else if payload.Sensor2Cm != nil && calculation.IsValidDistance(*payload.Sensor2Cm) {
+		dist = *payload.Sensor2Cm
+	} else if payload.Sensor3Cm != nil && calculation.IsValidDistance(*payload.Sensor3Cm) {
+		dist = *payload.Sensor3Cm
 	}
 
 	// Only drop silently corrupt numbers unless device explicitly flags sensorValid=false.
