@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"net"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,6 +25,7 @@ type SSEEvent = models.SSEEvent
 // Service is the application core.  All public methods are concurrency-safe.
 type Service struct {
 	mu               sync.RWMutex
+	ctx              context.Context
 	tankConfig       *models.TankConfig
 	lastReading      *models.SensorReading
 	lastForecast     *models.ForecastResponse
@@ -32,6 +35,7 @@ type Service struct {
 	db               *storage.DB
 	appCfg           *config.Config
 	realDataReceived bool // set true when any real (non-demo) reading arrives
+	demoRunning      bool
 	demoHistory      []models.SensorReading
 	lstmModel        *ai.LSTMModel
 	sitrepGen        *ai.SitrepGenerator
@@ -81,73 +85,148 @@ func NewService(cfg *config.Config, db *storage.DB) *Service {
 
 // Start launches background goroutines.  ctx cancellation stops them cleanly.
 func (s *Service) Start(ctx context.Context) {
+	s.mu.Lock()
+	s.ctx = ctx
+	s.mu.Unlock()
+
 	go s.staleChecker(ctx)
 	if s.appCfg.DemoMode {
 		log.Println("[Service] Demo mode active — seeding warmup window & generating synthetic sensor data")
-		startOrigin := s.seedDemoWarmup()
-		go s.demoGenerator(ctx, startOrigin)
+		s.StartDemoLoop()
+	} else {
+		// Load latest reading from SQLite if previously recorded
+		if latest, err := s.db.GetLatestReading(); err == nil && latest != nil {
+			s.mu.Lock()
+			s.lastReading = latest
+			t := latest.ReceivedAt
+			s.lastMsgAt = &t
+			s.mu.Unlock()
+		}
+	}
+}
+
+// StartDemoLoop initializes simulated 3-sensor history and launches demoGenerator if not already running.
+func (s *Service) StartDemoLoop() {
+	s.mu.Lock()
+	if s.demoRunning {
+		s.realDataReceived = false
+		s.mu.Unlock()
+		return
+	}
+	s.realDataReceived = false
+	s.demoRunning = true
+	ctx := s.ctx
+	s.mu.Unlock()
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	startOrigin := s.seedDemoWarmup()
+	if latest := s.GetLatestReading(); latest != nil {
+		s.publishReadingAndForecast(latest, time.Now().UTC())
+	}
+	s.BroadcastSSE(SSEEvent{
+		Type:      "status",
+		Data:      s.GetStatus(),
+		Timestamp: time.Now().UTC(),
+	})
+	go s.demoGenerator(ctx, startOrigin)
+}
+
+// SetOperatingMode toggles between live hardware readiness and simulated demo playback.
+func (s *Service) SetOperatingMode(mode string) error {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "demo":
+		s.StartDemoLoop()
+		return nil
+	case "live":
+		s.mu.Lock()
+		s.realDataReceived = true
+		s.demoRunning = false
+		s.mu.Unlock()
+		s.BroadcastSSE(SSEEvent{
+			Type:      "status",
+			Data:      s.GetStatus(),
+			Timestamp: time.Now().UTC(),
+		})
+		return nil
+	default:
+		return fmt.Errorf("mode must be 'demo' or 'live'")
 	}
 }
 
 // ─── MQTT integration ────────────────────────────────────────────────────────
 
 // ProcessMQTTMessage is the handler callback wired to the MQTT client.
-// parse → validate → calculate → store → broadcast SSE
 func (s *Service) ProcessMQTTMessage(payload []byte) {
+	if _, err := s.ProcessSensorPayload(payload); err != nil {
+		log.Printf("[Service] Dropped MQTT payload: %v", err)
+	}
+}
+
+// ProcessSensorPayload parses, validates, computes 3-sensor hydraulics + LSTM forecast,
+// persists to SQLite, switches away from demo mode automatically, and broadcasts SSE.
+func (s *Service) ProcessSensorPayload(payload []byte) (*models.SensorReading, error) {
 	var p models.MQTTPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
-		log.Printf("[Service] JSON unmarshal error: %v", err)
-		return
+		return nil, fmt.Errorf("invalid JSON payload: %w", err)
+	}
+	if strings.TrimSpace(p.DeviceID) == "" {
+		p.DeviceID = "smartflood-esp32-01"
 	}
 
-	// Double-check distance validity (MQTT client already checks, but be defensive).
-	if !calculation.IsValidDistance(p.DistanceCm) {
-		log.Printf("[Service] Dropping reading with invalid distanceCm=%v from device=%q",
-			p.DistanceCm, p.DeviceID)
-		return
+	distS1 := p.DistanceCm
+	if p.DistanceS1Cm != nil && calculation.IsValidDistance(*p.DistanceS1Cm) {
+		distS1 = *p.DistanceS1Cm
+	}
+
+	explicitInvalid := p.SensorValid != nil && !*p.SensorValid
+	if !explicitInvalid && !calculation.IsValidDistance(distS1) {
+		return nil, fmt.Errorf("invalid distanceCm=%v from device=%q", distS1, p.DeviceID)
 	}
 
 	s.mu.RLock()
 	normCfg := calculation.NormalizeTankConfig(s.tankConfig)
 	s.mu.RUnlock()
 
-	distS1 := p.DistanceCm
-	if p.DistanceS1Cm != nil && calculation.IsValidDistance(*p.DistanceS1Cm) {
-		distS1 = *p.DistanceS1Cm
+	var waterLevel, fillPct, volumeLiters, capacityLiters float64
+	calcStatus := "INVALID"
+	if !explicitInvalid && calculation.IsValidDistance(distS1) {
+		waterLevel, fillPct, volumeLiters, capacityLiters = calculation.CalculateAll(distS1, &normCfg)
+		calcStatus = calculation.DetermineCalculatedStatus(fillPct, &normCfg)
+	} else {
+		capacityLiters = calculation.CalculateCapacityLiters(normCfg.LengthCm, normCfg.WidthCm, normCfg.DepthCm)
 	}
-	waterLevel, fillPct, volumeLiters, capacityLiters := calculation.CalculateAll(distS1, &normCfg)
-	calcStatus := calculation.DetermineCalculatedStatus(fillPct, &normCfg)
 
 	var distS2, distS3, lvlS2, lvlS3 float64
 	var validS2, validS3 bool
-	if p.DistanceS2Cm != nil && calculation.IsValidDistance(*p.DistanceS2Cm) {
+	if p.DistanceS2Cm != nil && calculation.IsValidDistance(*p.DistanceS2Cm) && (p.SensorValidS2 == nil || *p.SensorValidS2) {
 		distS2 = *p.DistanceS2Cm
 		lvlS2 = calculation.CalculateWaterLevel(distS2, normCfg.SensorHeightS2Cm, normCfg.DepthCm)
-		validS2 = p.SensorValidS2 == nil || *p.SensorValidS2
+		validS2 = true
 	} else {
 		distS2 = normCfg.SensorHeightS2Cm
 	}
-	if p.DistanceS3Cm != nil && calculation.IsValidDistance(*p.DistanceS3Cm) {
+	if p.DistanceS3Cm != nil && calculation.IsValidDistance(*p.DistanceS3Cm) && (p.SensorValidS3 == nil || *p.SensorValidS3) {
 		distS3 = *p.DistanceS3Cm
 		lvlS3 = calculation.CalculateWaterLevel(distS3, normCfg.SensorHeightS3Cm, normCfg.DepthCm)
-		validS3 = p.SensorValidS3 == nil || *p.SensorValidS3
+		validS3 = true
 	} else {
 		distS3 = normCfg.SensorHeightS3Cm
 	}
 
-	// Escalate multi-zone status if downstream floodplain S3 or spillway S2 shows water
-	if validS3 && lvlS3 >= 5.0 {
-		calcStatus = "DANGER"
-	} else if validS2 && lvlS2 >= 3.0 && calcStatus == "SAFE" {
-		calcStatus = "WARNING"
+	if !explicitInvalid {
+		if validS3 && lvlS3 >= 5.0 {
+			calcStatus = "DANGER"
+		} else if validS2 && lvlS2 >= 3.0 && calcStatus == "SAFE" {
+			calcStatus = "WARNING"
+		}
 	}
 
 	crestCm := normCfg.DepthCm * (normCfg.SpillwayCrestPct / 100.0)
-	spillActive := (waterLevel > crestCm) || (validS2 && lvlS2 >= 2.0)
+	spillActive := !explicitInvalid && ((waterLevel > crestCm) || (validS2 && lvlS2 >= 2.0))
 
 	now := time.Now().UTC()
-
-	// Parse optional device timestamp; fall back to reception time.
 	ts := now
 	if p.Timestamp != "" {
 		if t, err := time.Parse(time.RFC3339, p.Timestamp); err == nil {
@@ -155,10 +234,7 @@ func (s *Service) ProcessMQTTMessage(payload []byte) {
 		}
 	}
 
-	sensorValid := true
-	if p.SensorValid != nil {
-		sensorValid = *p.SensorValid
-	}
+	sensorValid := !explicitInvalid
 	validS1 := sensorValid
 	if p.SensorValidS1 != nil {
 		validS1 = *p.SensorValidS1
@@ -195,23 +271,30 @@ func (s *Service) ProcessMQTTMessage(payload []byte) {
 		ReceivedAt:       now,
 	}
 
-	// Persist to database.
 	if err := s.db.SaveReading(r); err != nil {
 		log.Printf("[Service] DB save error: %v", err)
 	}
 
-	// Update in-memory state.
 	s.mu.Lock()
+	firstReal := !s.realDataReceived
 	s.lastReading = r
 	s.lastMsgAt = &now
 	s.realDataReceived = true
+	s.demoRunning = false
 	s.mu.Unlock()
 
-	// Refresh LSTM forecast and broadcast both reading and forecast events.
+	if firstReal {
+		s.BroadcastSSE(SSEEvent{
+			Type:      "status",
+			Data:      s.GetStatus(),
+			Timestamp: now,
+		})
+	}
 	s.publishReadingAndForecast(r, now)
 
-	log.Printf("[Service] Reading processed: device=%q dist=%.1fcm level=%.1fcm fill=%.1f%% status=%s",
-		r.DeviceID, r.DistanceCm, r.WaterLevelCm, r.FillPercentage, r.CalculatedStatus)
+	log.Printf("[Service] Reading processed: device=%q valid=%v S1=%.1fcm S2=%.1fcm S3=%.1fcm status=%s",
+		r.DeviceID, r.SensorValid, r.WaterLevelS1Cm, r.WaterLevelS2Cm, r.WaterLevelS3Cm, r.CalculatedStatus)
+	return r, nil
 }
 
 // ─── State accessors ─────────────────────────────────────────────────────────
@@ -288,7 +371,7 @@ func (s *Service) GetStatus() models.StatusResponse {
 	defer s.mu.RUnlock()
 
 	mode := "live"
-	if s.appCfg.DemoMode && !s.realDataReceived {
+	if !s.realDataReceived && (s.appCfg.DemoMode || s.demoRunning) {
 		mode = "demo"
 	}
 
@@ -301,10 +384,70 @@ func (s *Service) GetStatus() models.StatusResponse {
 	}
 }
 
+// GetNetworkInfo returns backend LAN IPv4 addresses and copy-paste ESP32 setup endpoints.
+func (s *Service) GetNetworkInfo() models.NetworkInfoResponse {
+	s.mu.RLock()
+	mqttStatus := s.mqttStatus
+	realData := s.realDataReceived
+	demo := s.appCfg.DemoMode || s.demoRunning
+	port := s.appCfg.Port
+	broker := s.appCfg.MQTTBrokerURL
+	topic := s.appCfg.MQTTTopic
+	s.mu.RUnlock()
+
+	ips := discoverLANIPv4()
+	recommended := fmt.Sprintf("http://localhost:%s/api/readings", port)
+	if len(ips) > 0 {
+		recommended = fmt.Sprintf("http://%s:%s/api/readings", ips[0], port)
+	}
+
+	mode := "live"
+	if !realData && demo {
+		mode = "demo"
+	}
+
+	return models.NetworkInfoResponse{
+		Port:                    port,
+		LANIPs:                  ips,
+		RecommendedHTTPEndpoint: recommended,
+		MQTTBrokerURL:           broker,
+		MQTTTopic:               topic,
+		MQTTStatus:              mqttStatus,
+		Mode:                    mode,
+		RealDataReceived:        realData,
+		DemoCapable:             true,
+	}
+}
+
+func discoverLANIPv4() []string {
+	var privateIPs, otherIPs []string
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	for _, a := range addrs {
+		ipNet, ok := a.(*net.IPNet)
+		if !ok || ipNet.IP.IsLoopback() {
+			continue
+		}
+		v4 := ipNet.IP.To4()
+		if v4 == nil {
+			continue
+		}
+		s := v4.String()
+		if strings.HasPrefix(s, "192.168.") || strings.HasPrefix(s, "10.") || strings.HasPrefix(s, "172.") {
+			privateIPs = append(privateIPs, s)
+		} else {
+			otherIPs = append(otherIPs, s)
+		}
+	}
+	return append(privateIPs, otherIPs...)
+}
+
 // GetHistory returns readings newest-first, using demo ring buffer while in active demo mode.
 func (s *Service) GetHistory(limit, offset int) ([]models.SensorReading, error) {
 	s.mu.RLock()
-	useDemo := s.appCfg.DemoMode && !s.realDataReceived && len(s.demoHistory) > 0
+	useDemo := !s.realDataReceived && s.demoRunning && len(s.demoHistory) > 0
 	if useDemo {
 		total := len(s.demoHistory)
 		if offset >= total {
@@ -497,17 +640,22 @@ func (s *Service) seedDemoWarmup() time.Time {
 func (s *Service) demoGenerator(ctx context.Context, start time.Time) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
+	defer func() {
+		s.mu.Lock()
+		s.demoRunning = false
+		s.mu.Unlock()
+	}()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			// Stop generating demo data once real sensor data arrives.
+			// Stop generating demo data once real sensor data arrives or live mode requested.
 			s.mu.RLock()
-			if s.realDataReceived {
+			if s.realDataReceived || !s.demoRunning {
 				s.mu.RUnlock()
-				log.Println("[Service] Real sensor data received — stopping demo generator")
+				log.Println("[Service] Demo generator stopped (switched to live hardware mode)")
 				return
 			}
 			cfg := s.tankConfig

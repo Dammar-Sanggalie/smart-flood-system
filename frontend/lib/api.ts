@@ -1,27 +1,33 @@
 // ──────────────────────────────────────────────────
-// lib/api.ts — REST API client functions
+// lib/api.ts — Dynamic LAN-safe REST API client functions
 // ──────────────────────────────────────────────────
 import type {
   SensorReading,
   TankConfig,
   StatusResponse,
+  NetworkInfoResponse,
   ForecastResponse,
   SitrepResponse,
   ChatResponse,
+  AppMode,
 } from '@/types';
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+/** Resolve backend URL dynamically so localhost AND LAN Wi-Fi clients both work without CORS issues. */
+export function getApiBase(): string {
+  const envUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (envUrl) return envUrl.replace(/\/$/, '');
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    return `${window.location.protocol}//${window.location.hostname}:8080`;
+  }
+  return 'http://localhost:8080';
+}
 
-// ── Response envelope ─────────────────────────────
-// The backend wraps every REST response in { success, data, error }.
 interface APIResponse<T> {
   success: boolean;
   data?: T;
   error?: string;
 }
 
-// Helper: fetch with timeout
 async function fetchWithTimeout(
   url: string,
   options: RequestInit = {},
@@ -39,7 +45,6 @@ async function fetchWithTimeout(
   }
 }
 
-// Helper: unwrap the APIResponse envelope and return data
 async function unwrap<T>(res: Response): Promise<T> {
   const json: APIResponse<T> = await res.json();
   if (!json.success) {
@@ -48,10 +53,9 @@ async function unwrap<T>(res: Response): Promise<T> {
   return json.data as T;
 }
 
-// ── /api/status ───────────────────────────────────
 export async function fetchStatus(): Promise<StatusResponse | null> {
   try {
-    const res = await fetchWithTimeout(`${API_BASE}/api/status`);
+    const res = await fetchWithTimeout(`${getApiBase()}/api/status`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await unwrap<StatusResponse>(res);
   } catch (err) {
@@ -60,10 +64,35 @@ export async function fetchStatus(): Promise<StatusResponse | null> {
   }
 }
 
-// ── /api/readings/latest ──────────────────────────
+export async function fetchNetworkInfo(): Promise<NetworkInfoResponse | null> {
+  try {
+    const res = await fetchWithTimeout(`${getApiBase()}/api/network-info`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await unwrap<NetworkInfoResponse>(res);
+  } catch (err) {
+    console.error('[api] fetchNetworkInfo error:', err);
+    return null;
+  }
+}
+
+export async function switchOperatingMode(mode: AppMode): Promise<StatusResponse | null> {
+  try {
+    const res = await fetchWithTimeout(`${getApiBase()}/api/mode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await unwrap<StatusResponse>(res);
+  } catch (err) {
+    console.error('[api] switchOperatingMode error:', err);
+    return null;
+  }
+}
+
 export async function fetchLatestReading(): Promise<SensorReading | null> {
   try {
-    const res = await fetchWithTimeout(`${API_BASE}/api/readings/latest`);
+    const res = await fetchWithTimeout(`${getApiBase()}/api/readings/latest`);
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await unwrap<SensorReading>(res);
@@ -73,13 +102,12 @@ export async function fetchLatestReading(): Promise<SensorReading | null> {
   }
 }
 
-// ── /api/readings?limit=N&offset=M ───────────────
 export async function fetchHistory(
   limit = 50,
   offset = 0,
 ): Promise<SensorReading[]> {
   try {
-    const url = `${API_BASE}/api/readings?limit=${limit}&offset=${offset}`;
+    const url = `${getApiBase()}/api/readings?limit=${limit}&offset=${offset}`;
     const res = await fetchWithTimeout(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await unwrap<SensorReading[]>(res);
@@ -90,10 +118,9 @@ export async function fetchHistory(
   }
 }
 
-// ── /api/config GET ───────────────────────────────
 export async function fetchConfig(): Promise<TankConfig | null> {
   try {
-    const res = await fetchWithTimeout(`${API_BASE}/api/config`);
+    const res = await fetchWithTimeout(`${getApiBase()}/api/config`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await unwrap<TankConfig>(res);
   } catch (err) {
@@ -102,10 +129,9 @@ export async function fetchConfig(): Promise<TankConfig | null> {
   }
 }
 
-// ── /api/config PUT ───────────────────────────────
 export async function updateConfig(config: TankConfig): Promise<TankConfig> {
   const res = await fetchWithTimeout(
-    `${API_BASE}/api/config`,
+    `${getApiBase()}/api/config`,
     {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -120,10 +146,9 @@ export async function updateConfig(config: TankConfig): Promise<TankConfig> {
   return await unwrap<TankConfig>(res);
 }
 
-// ── /api/forecast GET ─────────────────────────────
 export async function fetchForecast(): Promise<ForecastResponse | null> {
   try {
-    const res = await fetchWithTimeout(`${API_BASE}/api/forecast`);
+    const res = await fetchWithTimeout(`${getApiBase()}/api/forecast`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await unwrap<ForecastResponse>(res);
   } catch (err) {
@@ -132,13 +157,12 @@ export async function fetchForecast(): Promise<ForecastResponse | null> {
   }
 }
 
-// ── /api/sitrep POST ──────────────────────────────
 export async function generateSitrep(
   operatorNote = '',
 ): Promise<SitrepResponse | null> {
   try {
     const res = await fetchWithTimeout(
-      `${API_BASE}/api/sitrep`,
+      `${getApiBase()}/api/sitrep`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -154,13 +178,12 @@ export async function generateSitrep(
   }
 }
 
-// ── /api/chat POST ────────────────────────────────
 export async function askFloodChat(
   question: string,
 ): Promise<ChatResponse | null> {
   try {
     const res = await fetchWithTimeout(
-      `${API_BASE}/api/chat`,
+      `${getApiBase()}/api/chat`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

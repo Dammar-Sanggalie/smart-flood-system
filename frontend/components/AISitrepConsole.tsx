@@ -3,7 +3,7 @@
 // ──────────────────────────────────────────────────
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Sparkles,
   RefreshCw,
@@ -54,6 +54,8 @@ export default function AISitrepConsole({ reading, forecast }: AISitrepConsolePr
     },
   ]);
 
+  const lastStatusRef = useRef<string | null>(null);
+
   const handleGenerateSitrep = useCallback(async () => {
     setIsGenerating(true);
     try {
@@ -64,10 +66,15 @@ export default function AISitrepConsole({ reading, forecast }: AISitrepConsolePr
     }
   }, []);
 
-  // Auto-generate initial sitrep once initial reading arrives
+  // Auto-generate initial sitrep & refresh smoothly whenever alert state changes (SAFE/WARNING/DANGER)
   useEffect(() => {
-    if (reading && !sitrep && !isGenerating) {
+    if (!reading || isGenerating) return;
+    const statusNow = reading.calculatedStatus;
+    if (!sitrep || (lastStatusRef.current !== null && lastStatusRef.current !== statusNow)) {
+      lastStatusRef.current = statusNow;
       handleGenerateSitrep();
+    } else if (lastStatusRef.current === null) {
+      lastStatusRef.current = statusNow;
     }
   }, [reading, sitrep, isGenerating, handleGenerateSitrep]);
 

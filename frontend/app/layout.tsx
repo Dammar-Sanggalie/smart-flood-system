@@ -2,10 +2,10 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Smart Flood Detection System — IoT Telemetry Dashboard',
+  title: 'SmartFlood 3-Sensor AI — Pemantauan Banjir & Prediksi Luapan Real-Time',
   description:
-    'Real-time IoT engineering dashboard for precision water level monitoring, tank capacity analysis, and flood risk detection using ultrasonic sensors.',
-  keywords: ['IoT', 'flood detection', 'water level', 'telemetry', 'ESP32', 'sensor monitoring'],
+    'Dashboard pemantauan ketinggian air 3-zona (ESP32 + HC-SR04 TDMA), Kembar Digital 3D, prediksi LSTM & kecepatan luapan Manning, serta Sitrep BNPB.',
+  keywords: ['IoT', 'banjir', 'ESP32', 'HC-SR04', 'LSTM', 'Digital Twin 3D'],
 };
 
 export default function RootLayout({
@@ -14,12 +14,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="id" suppressHydrationWarning>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#ffffff" />
+        <meta name="theme-color" content="#f8fafc" />
       </head>
-      <body className="min-h-screen bg-white text-slate-900 font-sans antialiased selection:bg-sky-100 selection:text-sky-900">
+      <body className="min-h-screen bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-sky-100 selection:text-sky-900">
         {children}
       </body>
     </html>

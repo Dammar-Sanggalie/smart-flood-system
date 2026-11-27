@@ -153,13 +153,25 @@ export interface TankConfig {
   staleTimeoutSeconds: number;
 }
 
-// ── Backend Status Response ────────────────────────
+// ── Backend Status & Hardware Network Responses ────
 export interface StatusResponse {
   backendStatus: string;
   mqttStatus: MQTTConnectionStatus;
   lastReading: SensorReading | null;
   lastMessageAt: string | null;
   mode: AppMode;
+}
+
+export interface NetworkInfoResponse {
+  port: string;
+  lanIps: string[];
+  recommendedHttpEndpoint: string;
+  mqttBrokerUrl: string;
+  mqttTopic: string;
+  mqttStatus: MQTTConnectionStatus;
+  mode: AppMode;
+  realDataReceived: boolean;
+  demoCapable: boolean;
 }
 
 // ── SSE Event ─────────────────────────────────────

@@ -84,6 +84,19 @@ type StatusResponse struct {
 	Mode          string         `json:"mode"`
 }
 
+// NetworkInfoResponse exposes backend LAN IPv4 addresses and ESP32 endpoints for effortless hardware setup.
+type NetworkInfoResponse struct {
+	Port                    string   `json:"port"`
+	LANIPs                  []string `json:"lanIps"`
+	RecommendedHTTPEndpoint string   `json:"recommendedHttpEndpoint"`
+	MQTTBrokerURL           string   `json:"mqttBrokerUrl"`
+	MQTTTopic               string   `json:"mqttTopic"`
+	MQTTStatus              string   `json:"mqttStatus"`
+	Mode                    string   `json:"mode"`
+	RealDataReceived        bool     `json:"realDataReceived"`
+	DemoCapable             bool     `json:"demoCapable"`
+}
+
 // SSEEvent is the envelope for all Server-Sent Events pushed to frontend clients.
 type SSEEvent struct {
 	Type      string      `json:"type"`

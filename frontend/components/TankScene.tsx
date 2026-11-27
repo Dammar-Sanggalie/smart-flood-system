@@ -4,11 +4,60 @@
 // ──────────────────────────────────────────────────
 'use client';
 
-import { useRef, useMemo } from 'react';
+import { useRef, useMemo, useEffect } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Text, Edges } from '@react-three/drei';
+import { OrbitControls, Edges } from '@react-three/drei';
 import * as THREE from 'three';
 import type { TankConfig, WaterStatus } from '@/types';
+
+// ── Zero-Network Offline Canvas Sprite Text Label ───────────────────────────
+function SpriteLabel({
+  text,
+  position,
+  color = '#0f172a',
+  scale = [0.22, 0.06],
+  align = 'center',
+}: {
+  text: string;
+  position: [number, number, number];
+  color?: string;
+  scale?: [number, number];
+  align?: 'left' | 'center';
+}) {
+  const texture = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = 'bold 28px ui-sans-serif, system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = color;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = align;
+      const x = align === 'left' ? 8 : canvas.width / 2;
+      ctx.fillText(text, x, canvas.height / 2);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    return tex;
+  }, [text, color, align]);
+
+  useEffect(() => {
+    return () => {
+      texture?.dispose();
+    };
+  }, [texture]);
+
+  if (!texture) return null;
+
+  return (
+    <sprite position={position} scale={[scale[0], scale[1], 1]}>
+      <spriteMaterial map={texture} transparent depthWrite={false} />
+    </sprite>
+  );
+}
 
 // ── Water Color (Always Consistent Ocean Blue) ────
 const WATER_COLOR = '#0284c7';
@@ -303,17 +352,15 @@ function MetricScale({
             <boxGeometry args={[t.isMajor ? 0.03 : 0.016, 0.002, 0.001]} />
             <meshBasicMaterial color={t.isMajor ? '#0f172a' : '#64748b'} />
           </mesh>
-          {/* Text label */}
+          {/* Offline Sprite Text Label */}
           {t.label && (
-            <Text
-              position={[0.025, 0, 0]}
-              fontSize={0.036}
+            <SpriteLabel
+              text={t.label}
+              position={[0.075, 0, 0]}
               color="#0f172a"
-              anchorX="left"
-              anchorY="middle"
-            >
-              {t.label}
-            </Text>
+              scale={[0.14, 0.042]}
+              align="left"
+            />
           )}
         </group>
       ))}
@@ -366,15 +413,12 @@ function SensorTransducer({
       </mesh>
 
       {/* Sensor label */}
-      <Text
-        position={[0, 0.052, 0]}
-        fontSize={0.032}
-        color="#475569"
-        anchorX="center"
-        anchorY="bottom"
-      >
-        HC-SR04 SENSOR
-      </Text>
+      <SpriteLabel
+        text="S1 HULU"
+        position={[0, 0.068, 0]}
+        color="#0369a1"
+        scale={[0.18, 0.048]}
+      />
     </group>
   );
 }
@@ -520,9 +564,12 @@ function DownstreamSpillwayAndPlain({
             <boxGeometry args={[0.09, 0.022, 0.036]} />
             <meshStandardMaterial color="#0f766e" roughness={0.4} />
           </mesh>
-          <Text position={[0, 0.038, 0]} fontSize={0.03} color="#0f766e" anchorX="center" anchorY="bottom">
-            S2 PELIMPAH
-          </Text>
+          <SpriteLabel
+            text="S2 PELIMPAH"
+            position={[0, 0.052, 0]}
+            color="#0f766e"
+            scale={[0.2, 0.05]}
+          />
         </group>
       </group>
 
@@ -578,9 +625,12 @@ function DownstreamSpillwayAndPlain({
             <boxGeometry args={[0.09, 0.022, 0.036]} />
             <meshStandardMaterial color="#c2410c" roughness={0.4} />
           </mesh>
-          <Text position={[0, 0.038, 0]} fontSize={0.03} color="#c2410c" anchorX="center" anchorY="bottom">
-            S3 HILIR
-          </Text>
+          <SpriteLabel
+            text="S3 HILIR"
+            position={[0, 0.052, 0]}
+            color="#c2410c"
+            scale={[0.18, 0.05]}
+          />
         </group>
       </group>
 

@@ -53,7 +53,7 @@ function CustomTooltip({
   return (
     <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-lg p-3 shadow-lg text-xs space-y-1.5 min-w-[180px]">
       <div className="flex items-center justify-between border-b border-slate-100 pb-1.5 text-slate-400 font-mono text-[10px]">
-        <span>TIME</span>
+        <span>WAKTU</span>
         <span className="font-semibold text-slate-700">{label}</span>
       </div>
       {visible.map((p) => {
@@ -87,9 +87,9 @@ function CustomTooltip({
 function EmptyState() {
   return (
     <div className="flex flex-col items-center justify-center h-52 text-center px-4 bg-slate-50/50 rounded-lg border border-dashed border-slate-200">
-      <p className="text-slate-600 text-sm font-semibold">No Telemetry Recorded</p>
+      <p className="text-slate-600 text-sm font-semibold">Belum Ada Data Masuk</p>
       <p className="text-slate-400 text-xs mt-1 max-w-xs">
-        Historical 3-sensor hydrograph chart & LSTM forecast will render as readings stream in.
+        Grafik riwayat 3 sensor dan proyeksi LSTM akan muncul otomatis saat data diterima.
       </p>
     </div>
   );
@@ -165,10 +165,10 @@ export default function WaterLevelChart({
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-sm font-semibold text-slate-900 tracking-tight">
-              3-Sensor Hydrograph & LSTM AI Forecast
+              Grafik Ketinggian Air 3-Sensor &amp; Prediksi LSTM
             </h2>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-              {actualPoints.length} hist · {forecast?.points?.length ?? 0} pred
+              {actualPoints.length} riwayat · {forecast?.points?.length ?? 0} prediksi
             </span>
             {forecast && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-violet-50 text-violet-700 border border-violet-200">

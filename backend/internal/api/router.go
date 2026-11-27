@@ -1,8 +1,10 @@
-// Package api — router wires HTTP routes to handlers with CORS middleware.
+// Package api — router wires HTTP routes to handlers with LAN-friendly CORS middleware.
 package api
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
 
 	"smartflood/backend/internal/config"
 	"smartflood/backend/internal/service"
@@ -12,22 +14,22 @@ import (
 func NewRouter(svc *service.Service, cfg *config.Config) http.Handler {
 	mux := http.NewServeMux()
 
-	// Register all application routes.
 	mux.HandleFunc("/api/health", HealthHandler(svc))
 	mux.HandleFunc("/api/status", StatusHandler(svc))
+	mux.HandleFunc("/api/network-info", NetworkInfoHandler(svc))
+	mux.HandleFunc("/api/mode", ModeHandler(svc))
 	mux.HandleFunc("/api/readings/latest", LatestReadingHandler(svc))
-	mux.HandleFunc("/api/readings", readingsRouter(svc)) // GET = history, POST = ingest
-	mux.HandleFunc("/api/config", configRouter(svc))     // GET + PUT on same path
+	mux.HandleFunc("/api/readings/history", HistoryHandler(svc))
+	mux.HandleFunc("/api/readings", readingsRouter(svc))
+	mux.HandleFunc("/api/config", configRouter(svc))
 	mux.HandleFunc("/api/forecast", ForecastHandler(svc))
 	mux.HandleFunc("/api/sitrep", SitrepHandler(svc))
 	mux.HandleFunc("/api/chat", ChatHandler(svc))
 	mux.HandleFunc("/api/events", SSEHandler(svc))
 
-	// Wrap with CORS middleware.
 	return corsMiddleware(cfg.FrontendURL)(mux)
 }
 
-// configRouter dispatches GET and PUT to the appropriate handler on /api/config.
 func configRouter(svc *service.Service) http.HandlerFunc {
 	getHandler := GetConfigHandler(svc)
 	putHandler := UpdateConfigHandler(svc)
@@ -44,7 +46,6 @@ func configRouter(svc *service.Service) http.HandlerFunc {
 	}
 }
 
-// readingsRouter dispatches GET (history) and POST (ingest) on /api/readings.
 func readingsRouter(svc *service.Service) http.HandlerFunc {
 	getHandler := HistoryHandler(svc)
 	postHandler := IngestReadingHandler(svc)
@@ -61,18 +62,41 @@ func readingsRouter(svc *service.Service) http.HandlerFunc {
 	}
 }
 
-// corsMiddleware returns a middleware that adds CORS headers to every response
-// and handles pre-flight OPTIONS requests automatically.
+func isAllowedOrigin(origin, configured string) bool {
+	if origin == "" {
+		return false
+	}
+	if origin == configured {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	host := u.Hostname()
+	return host == "localhost" ||
+		host == "127.0.0.1" ||
+		strings.HasPrefix(host, "192.168.") ||
+		strings.HasPrefix(host, "10.") ||
+		strings.HasPrefix(host, "172.")
+}
+
 func corsMiddleware(allowedOrigin string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// Allow the configured frontend origin.
-			w.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
+			origin := r.Header.Get("Origin")
+			if isAllowedOrigin(origin, allowedOrigin) {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+			} else if origin == "" || allowedOrigin == "*" {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+			} else {
+				w.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
+			}
+			w.Header().Add("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Cache-Control")
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
 
-			// Pre-flight: respond with 204 No Content and stop.
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)
 				return
