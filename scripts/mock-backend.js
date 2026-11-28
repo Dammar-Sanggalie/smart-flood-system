@@ -1,0 +1,428 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// scripts/mock-backend.js — Standalone IoT Backend Server (Zero-Dependency Node.js)
+// Runs on port 8080 to power the Smart Flood Next.js Dashboard
+// Supports: REST API, Live SSE Streaming, Realistic Wave Simulation, & ESP32 HTTP POST
+// ─────────────────────────────────────────────────────────────────────────────
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = process.env.PORT || 8080;
+const CONFIG_FILE = path.join(__dirname, 'tank-config.json');
+
+// Default Tank Configuration matching the user's maket setup
+let tankConfig = {
+  lengthCm: 35,
+  widthCm: 25,
+  depthCm: 30,
+  sensorHeightCm: 30,
+  sensorHeightS2Cm: 30,
+  sensorHeightS3Cm: 30,
+  distanceS1ToS2Cm: 20,
+  distanceS2ToS3Cm: 30,
+  spillwayCrestPercent: 50.0, // Bibir tanggul di 15 cm = 15 cm dari sensor
+  floodplainWidthCm: 25,
+  channelSlope: 0.008,
+  manningN: 0.025,
+  warnThresholdPercent: 33.3, // Jarak air 20 cm = Siaga
+  dangerThresholdPercent: 50.0, // Jarak air 15 cm = Bahaya (Sejajar daratan)
+  staleTimeoutSeconds: 30,
+};
+
+// Try loading persisted config
+try {
+  if (fs.existsSync(CONFIG_FILE)) {
+    tankConfig = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf-8'));
+  }
+} catch (e) {
+  console.error('[Config] Failed to load config file, using defaults');
+}
+
+let appMode = 'demo';
+let mqttStatus = 'connected';
+let sseClients = new Set();
+let history = [];
+let simStep = 0;
+
+// Current reading state
+let currentReading = {
+  id: 1,
+  deviceId: 'smartflood-esp32-01',
+  activeSensor: 1,
+  distanceCm: 22.0,
+  distanceS1Cm: 22.0,
+  distanceS2Cm: 28.0,
+  distanceS3Cm: 29.5,
+  waterLevelCm: 8.0,
+  waterLevelS1Cm: 8.0,
+  waterLevelS2Cm: 2.0,
+  waterLevelS3Cm: 0.5,
+  fillPercentage: 26.7,
+  volumeLiters: 7.0,
+  capacityLiters: 26.25,
+  deviceStatus: 'SAFE',
+  calculatedStatus: 'SAFE',
+  sensorValid: true,
+  sensorValidS1: true,
+  sensorValidS2: true,
+  sensorValidS3: true,
+  spilloverActive: false,
+  isStale: false,
+  uptimeSeconds: 120,
+  timestamp: new Date().toISOString(),
+  receivedAt: new Date().toISOString(),
+};
+
+function computeWaterLevel(distCm, sensorHeight, depth) {
+  const wl = sensorHeight - distCm;
+  return Math.max(0, Math.min(depth, wl));
+}
+
+function determineStatus(distCm, cfg) {
+  const dangerDist = cfg.sensorHeightCm - (cfg.depthCm * cfg.dangerThresholdPercent / 100);
+  const warnDist = cfg.sensorHeightCm - (cfg.depthCm * cfg.warnThresholdPercent / 100);
+  if (distCm <= dangerDist) return 'DANGER';
+  if (distCm <= warnDist) return 'WARNING';
+  return 'SAFE';
+}
+
+function updateSimulation() {
+  if (appMode !== 'demo') return;
+  simStep += 1;
+
+  // Generate a realistic oscillating water level between 12cm and 24cm distance
+  // (covering SAFE > 20cm, WARNING 15-20cm, and DANGER <= 15cm)
+  const angle = simStep * 0.12;
+  const targetDist = 18.0 + 6.0 * Math.sin(angle);
+  const clampedDist = parseFloat(Math.max(12.0, Math.min(26.0, targetDist)).toFixed(1));
+
+  const wl1 = parseFloat(computeWaterLevel(clampedDist, tankConfig.sensorHeightCm, tankConfig.depthCm).toFixed(1));
+  const fill = parseFloat(((wl1 / tankConfig.depthCm) * 100).toFixed(1));
+  const vol = parseFloat(((tankConfig.lengthCm * tankConfig.widthCm * wl1) / 1000).toFixed(2));
+  const cap = parseFloat(((tankConfig.lengthCm * tankConfig.widthCm * tankConfig.depthCm) / 1000).toFixed(2));
+  const status = determineStatus(clampedDist, tankConfig);
+  const isSpill = status === 'DANGER';
+
+  const wl2 = isSpill ? parseFloat((wl1 * 0.45).toFixed(1)) : 0.0;
+  const wl3 = isSpill ? parseFloat((wl2 * 0.35).toFixed(1)) : 0.0;
+  const dist2 = parseFloat((tankConfig.sensorHeightS2Cm - wl2).toFixed(1));
+  const dist3 = parseFloat((tankConfig.sensorHeightS3Cm - wl3).toFixed(1));
+
+  currentReading = {
+    id: Date.now(),
+    deviceId: 'smartflood-esp32-01',
+    activeSensor: 1,
+    distanceCm: clampedDist,
+    distanceS1Cm: clampedDist,
+    distanceS2Cm: dist2,
+    distanceS3Cm: dist3,
+    waterLevelCm: wl1,
+    waterLevelS1Cm: wl1,
+    waterLevelS2Cm: wl2,
+    waterLevelS3Cm: wl3,
+    fillPercentage: fill,
+    volumeLiters: vol,
+    capacityLiters: cap,
+    deviceStatus: status,
+    calculatedStatus: status,
+    sensorValid: true,
+    sensorValidS1: true,
+    sensorValidS2: true,
+    sensorValidS3: true,
+    spilloverActive: isSpill,
+    isStale: false,
+    uptimeSeconds: simStep * 2,
+    timestamp: new Date().toISOString(),
+    receivedAt: new Date().toISOString(),
+  };
+
+  history.unshift(currentReading);
+  if (history.length > 50) history.pop();
+
+  broadcastSSE({
+    type: 'reading',
+    data: currentReading,
+    timestamp: currentReading.timestamp,
+  });
+}
+
+function broadcastSSE(event) {
+  const payload = `data: ${JSON.stringify(event)}\n\n`;
+  for (const client of sseClients) {
+    try {
+      client.write(payload);
+    } catch (e) {
+      sseClients.delete(client);
+    }
+  }
+}
+
+function setCorsHeaders(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+}
+
+function sendJson(res, statusCode, success, data, error = null) {
+  setCorsHeaders(res);
+  res.setHeader('Content-Type', 'application/json');
+  res.writeHead(statusCode);
+  res.end(JSON.stringify({ success, data, error }));
+}
+
+const server = http.createServer((req, res) => {
+  setCorsHeaders(res);
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    return res.end();
+  }
+
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const pathname = url.pathname;
+
+  // 1. Health
+  if (pathname === '/api/health') {
+    return sendJson(res, 200, true, { status: 'ok', timestamp: new Date().toISOString() });
+  }
+
+  // 2. Status
+  if (pathname === '/api/status') {
+    return sendJson(res, 200, true, {
+      backendStatus: 'online',
+      mqttStatus: mqttStatus,
+      lastReading: currentReading,
+      lastMessageAt: currentReading.receivedAt,
+      mode: appMode,
+    });
+  }
+
+  // 3. Network Info
+  if (pathname === '/api/network-info') {
+    return sendJson(res, 200, true, {
+      port: String(PORT),
+      lanIps: ['127.0.0.1', 'localhost'],
+      recommendedHttpEndpoint: `http://localhost:${PORT}/api/readings`,
+      mqttBrokerUrl: 'tcp://test.mosquitto.org:1883',
+      mqttTopic: 'ti2024i/kelompok3/smartflood/data',
+      mqttStatus: mqttStatus,
+      mode: appMode,
+      realDataReceived: appMode === 'live',
+      demoCapable: true,
+    });
+  }
+
+  // 4. Config GET / PUT
+  if (pathname === '/api/config') {
+    if (req.method === 'GET') {
+      return sendJson(res, 200, true, tankConfig);
+    }
+    if (req.method === 'PUT') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const parsed = JSON.parse(body);
+          tankConfig = { ...tankConfig, ...parsed };
+          fs.writeFileSync(CONFIG_FILE, JSON.stringify(tankConfig, null, 2));
+          console.log('[Config] Updated tank config dynamically:', tankConfig);
+          return sendJson(res, 200, true, tankConfig);
+        } catch (e) {
+          return sendJson(res, 400, false, null, 'Invalid JSON body');
+        }
+      });
+      return;
+    }
+  }
+
+  // 5. Operating Mode
+  if (pathname === '/api/mode' && req.method === 'POST') {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      try {
+        const parsed = JSON.parse(body);
+        if (parsed.mode) appMode = parsed.mode;
+        return sendJson(res, 200, true, {
+          backendStatus: 'online',
+          mqttStatus: mqttStatus,
+          lastReading: currentReading,
+          lastMessageAt: currentReading.receivedAt,
+          mode: appMode,
+        });
+      } catch (e) {
+        return sendJson(res, 400, false, null, 'Invalid mode body');
+      }
+    });
+    return;
+  }
+
+  // 6. Readings (Latest & History)
+  if (pathname === '/api/readings/latest') {
+    return sendJson(res, 200, true, currentReading);
+  }
+  if (pathname === '/api/readings') {
+    if (req.method === 'GET') {
+      return sendJson(res, 200, true, history);
+    }
+    // POST /api/readings (From ESP32 HTTP POST)
+    if (req.method === 'POST') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        try {
+          const payload = JSON.parse(body);
+          const dist = payload.distanceCm ?? payload.sensor1Cm ?? 20.0;
+          const status = determineStatus(dist, tankConfig);
+          const wl = computeWaterLevel(dist, tankConfig.sensorHeightCm, tankConfig.depthCm);
+
+          currentReading = {
+            id: Date.now(),
+            deviceId: payload.deviceId || 'smartflood-esp32-01',
+            activeSensor: payload.activeSensor || 1,
+            distanceCm: dist,
+            distanceS1Cm: dist,
+            distanceS2Cm: payload.distanceS2Cm ?? payload.sensor2Cm ?? 30.0,
+            distanceS3Cm: payload.distanceS3Cm ?? payload.sensor3Cm ?? 30.0,
+            waterLevelCm: wl,
+            waterLevelS1Cm: wl,
+            waterLevelS2Cm: payload.waterLevelS2Cm || 0,
+            waterLevelS3Cm: payload.waterLevelS3Cm || 0,
+            fillPercentage: parseFloat(((wl / tankConfig.depthCm) * 100).toFixed(1)),
+            volumeLiters: parseFloat(((tankConfig.lengthCm * tankConfig.widthCm * wl) / 1000).toFixed(2)),
+            capacityLiters: parseFloat(((tankConfig.lengthCm * tankConfig.widthCm * tankConfig.depthCm) / 1000).toFixed(2)),
+            deviceStatus: payload.status || status,
+            calculatedStatus: status,
+            sensorValid: payload.sensorValid !== false,
+            sensorValidS1: true,
+            sensorValidS2: true,
+            sensorValidS3: true,
+            spilloverActive: status === 'DANGER',
+            isStale: false,
+            uptimeSeconds: payload.uptimeSeconds || 0,
+            timestamp: payload.timestamp || new Date().toISOString(),
+            receivedAt: new Date().toISOString(),
+          };
+
+          history.unshift(currentReading);
+          if (history.length > 50) history.pop();
+
+          broadcastSSE({
+            type: 'reading',
+            data: currentReading,
+            timestamp: currentReading.timestamp,
+          });
+
+          return sendJson(res, 200, true, { status: 'recorded' });
+        } catch (e) {
+          return sendJson(res, 400, false, null, 'Invalid payload');
+        }
+      });
+      return;
+    }
+  }
+
+  // 7. Forecast & Spatial Runout
+  if (pathname === '/api/forecast') {
+    const isSpill = currentReading.calculatedStatus === 'DANGER';
+    const dist12 = tankConfig.distanceS1ToS2Cm || 20;
+    const dist23 = tankConfig.distanceS2ToS3Cm || 30;
+    const totalReach = dist12 + dist23;
+
+    return sendJson(res, 200, true, {
+      currentLevelCm: currentReading.waterLevelCm,
+      rateOfRiseCmPerMin: isSpill ? 4.2 : 0.8,
+      dangerThresholdCm: tankConfig.sensorHeightCm - 15.0,
+      ettfSeconds: isSpill ? 0 : 36,
+      ettfLabel: isSpill ? 'SEDANG MELUAP' : '36 detik',
+      willFlood: isSpill,
+      horizon8StepCm: currentReading.waterLevelCm + 1.2,
+      horizon15StepCm: currentReading.waterLevelCm + 2.5,
+      horizon30StepCm: currentReading.waterLevelCm + 4.0,
+      trendDirection: isSpill ? 'RISING' : 'STABLE',
+      sampleCountUsed: 30,
+      modelArchitecture: 'LSTM-PureNumPy (30->30)',
+      testRmse: 0.042,
+      testMae: 0.031,
+      testR2: 0.985,
+      inferenceTimeMs: 1.8,
+      generatedAt: new Date().toISOString(),
+      points: [
+        { offsetSeconds: 2, predictedLevelCm: currentReading.waterLevelCm + 0.3, predictedStatus: currentReading.calculatedStatus, excessHeadCm: 0 },
+        { offsetSeconds: 4, predictedLevelCm: currentReading.waterLevelCm + 0.6, predictedStatus: currentReading.calculatedStatus, excessHeadCm: 0 },
+        { offsetSeconds: 8, predictedLevelCm: currentReading.waterLevelCm + 1.2, predictedStatus: currentReading.calculatedStatus, excessHeadCm: 0 },
+        { offsetSeconds: 15, predictedLevelCm: currentReading.waterLevelCm + 2.4, predictedStatus: 'DANGER', excessHeadCm: isSpill ? 2.0 : 0 },
+      ],
+      spatial: {
+        crestHeightCm: 15.0,
+        currentExcessHeadCm: isSpill ? Math.max(0, 15.0 - currentReading.distanceCm) : 0,
+        predictedPeakHeadCm: isSpill ? 3.5 : 0,
+        waveVelocityCmPerSec: isSpill ? 2.4 : 0,
+        waveVelocityMPerSec: isSpill ? 0.024 : 0,
+        observedCelerityCmPerSec: isSpill ? 2.2 : 0,
+        celerityCorrelation: 0.94,
+        estimatedRunoutCm: isSpill ? 28.5 : 0,
+        estimatedRunoutMeters: isSpill ? 0.285 : 0,
+        maxHorizonRunoutCm: 50.0,
+        totalReachCm: totalReach,
+        spilloverFlowLitersPerSec: isSpill ? 0.45 : 0,
+        sheetDepthCm: isSpill ? 1.2 : 0,
+        spilloverActive: isSpill,
+        spilloverWillOccur: isSpill,
+        spilloverEtaSeconds: isSpill ? 0 : 36,
+        spilloverEtaLabel: isSpill ? 'MELUAP SEKARANG' : '36 detik',
+        etaS1ToS2Seconds: isSpill ? 0 : 8,
+        etaS2ToS3Seconds: isSpill ? 0 : 21,
+        etaS2Label: isSpill ? 'Limpasan Aktif' : 'Aman',
+        etaS3Label: isSpill ? 'Tergenang (12 dtk lalu)' : 'Aman',
+        zoneReachStatus: isSpill ? 'MENJANGKAU DATARAN HILIR (S3)' : 'TERKENDALI DI HULU (S1)',
+        currentS2LevelCm: currentReading.waterLevelS2Cm,
+        currentS3LevelCm: currentReading.waterLevelS3Cm,
+      },
+    });
+  }
+
+  // 8. Server-Sent Events (SSE) Stream
+  if (pathname === '/api/events') {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    // Send initial status event
+    const initialStatusEvent = {
+      type: 'status',
+      data: {
+        backendStatus: 'online',
+        mqttStatus: mqttStatus,
+        lastReading: currentReading,
+        lastMessageAt: currentReading.receivedAt,
+        mode: appMode,
+      },
+      timestamp: new Date().toISOString(),
+    };
+    res.write(`data: ${JSON.stringify(initialStatusEvent)}\n\n`);
+
+    sseClients.add(res);
+
+    req.on('close', () => {
+      sseClients.delete(res);
+    });
+    return;
+  }
+
+  // 404 for unknown endpoints
+  sendJson(res, 404, false, null, `Route not found: ${pathname}`);
+});
+
+// Run simulation cycle every 2 seconds
+setInterval(updateSimulation, 2000);
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('==========================================================');
+  console.log(`🌊 SMART FLOOD BACKEND (DEV/DEMO) RUNNING ON PORT ${PORT}`);
+  console.log(`👉 API Base URL : http://localhost:${PORT}`);
+  console.log(`👉 SSE Stream   : http://localhost:${PORT}/api/events`);
+  console.log(`👉 Dashboard UI : http://localhost:3000`);
+  console.log('==========================================================');
+});

@@ -141,17 +141,32 @@ func (c *Client) subscribe(cl pahomqtt.Client) {
 func (c *Client) messageCallback(_ pahomqtt.Client, msg pahomqtt.Message) {
 	raw := msg.Payload()
 
-	// Quick structural validation — must be valid JSON with a distanceCm field.
+	// Quick structural validation — valid JSON with distanceCm, distanceS1Cm, or explicit sensorValid=false.
 	var payload models.MQTTPayload
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		log.Printf("[MQTT] Malformed JSON on topic %s: %v — payload dropped", msg.Topic(), err)
 		return
 	}
 
-	// Reject sensor readings with invalid distance values.
-	if !calculation.IsValidDistance(payload.DistanceCm) {
+	dist := payload.DistanceCm
+	if payload.DistanceS1Cm != nil && calculation.IsValidDistance(*payload.DistanceS1Cm) {
+		dist = *payload.DistanceS1Cm
+	} else if payload.Sensor1Cm != nil && calculation.IsValidDistance(*payload.Sensor1Cm) {
+		dist = *payload.Sensor1Cm
+	} else if payload.Sensor2Cm != nil && calculation.IsValidDistance(*payload.Sensor2Cm) {
+		dist = *payload.Sensor2Cm
+	} else if payload.Sensor3Cm != nil && calculation.IsValidDistance(*payload.Sensor3Cm) {
+		dist = *payload.Sensor3Cm
+	}
+
+	// Only drop silently corrupt numbers unless device explicitly flags sensorValid=false.
+	if payload.SensorValid != nil && !*payload.SensorValid {
+		c.handler(raw)
+		return
+	}
+	if !calculation.IsValidDistance(dist) {
 		log.Printf("[MQTT] Invalid distanceCm=%v from device=%q — payload dropped",
-			payload.DistanceCm, payload.DeviceID)
+			dist, payload.DeviceID)
 		return
 	}
 

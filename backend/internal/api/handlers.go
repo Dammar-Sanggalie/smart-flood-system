@@ -74,8 +74,7 @@ func LatestReadingHandler(svc *service.Service) http.HandlerFunc {
 }
 
 // IngestReadingHandler handles POST /api/readings.
-// Accepts the same JSON payload as the MQTT topic (MQTTPayload) so the ESP32
-// can push sensor data directly over HTTP without an MQTT broker.
+// Accepts the same JSON payload as MQTT (single or 3-sensor) from ESP32 over Wi-Fi HTTP POST.
 func IngestReadingHandler(svc *service.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -95,10 +94,51 @@ func IngestReadingHandler(svc *service.Service) http.HandlerFunc {
 			return
 		}
 
-		// Delegate to the same processing pipeline as MQTT messages.
-		svc.ProcessMQTTMessage(body)
+		reading, err := svc.ProcessSensorPayload(body)
+		if err != nil {
+			fail(w, http.StatusBadRequest, err.Error())
+			return
+		}
 
-		ok(w, map[string]interface{}{"status": "received"})
+		ok(w, map[string]interface{}{
+			"status":           "received",
+			"deviceId":         reading.DeviceID,
+			"calculatedStatus": reading.CalculatedStatus,
+			"spilloverActive":  reading.SpilloverActive,
+		})
+	}
+}
+
+// NetworkInfoHandler handles GET /api/network-info.
+func NetworkInfoHandler(svc *service.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			fail(w, http.StatusMethodNotAllowed, "use GET")
+			return
+		}
+		ok(w, svc.GetNetworkInfo())
+	}
+}
+
+// ModeHandler handles POST /api/mode ({ "mode": "demo" | "live" }).
+func ModeHandler(svc *service.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			fail(w, http.StatusMethodNotAllowed, "use POST")
+			return
+		}
+		var req struct {
+			Mode string `json:"mode"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			fail(w, http.StatusBadRequest, "invalid JSON payload")
+			return
+		}
+		if err := svc.SetOperatingMode(req.Mode); err != nil {
+			fail(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		ok(w, svc.GetStatus())
 	}
 }
 
@@ -224,6 +264,54 @@ func sendSSE(w http.ResponseWriter, flusher http.Flusher, event models.SSEEvent)
 	}
 	fmt.Fprintf(w, "data: %s\n\n", data)
 	flusher.Flush()
+}
+
+// ─── AI Analytics & Sitrep Handlers ──────────────────────────────────────────
+
+// ForecastHandler handles GET /api/forecast.
+func ForecastHandler(svc *service.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			fail(w, http.StatusMethodNotAllowed, "use GET")
+			return
+		}
+		fc := svc.GetForecast()
+		if fc == nil {
+			fail(w, http.StatusServiceUnavailable, "forecast model unavailable")
+			return
+		}
+		ok(w, fc)
+	}
+}
+
+// SitrepHandler handles POST /api/sitrep (and GET for quick preview).
+func SitrepHandler(svc *service.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req models.SitrepRequest
+		if r.Method == http.MethodPost && r.Body != nil {
+			_ = json.NewDecoder(r.Body).Decode(&req)
+		} else if r.Method != http.MethodGet && r.Method != http.MethodPost {
+			fail(w, http.StatusMethodNotAllowed, "use POST or GET")
+			return
+		}
+		ok(w, svc.GenerateSitrep(req.OperatorNote))
+	}
+}
+
+// ChatHandler handles POST /api/chat.
+func ChatHandler(svc *service.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			fail(w, http.StatusMethodNotAllowed, "use POST")
+			return
+		}
+		var req models.ChatRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			fail(w, http.StatusBadRequest, "invalid JSON payload")
+			return
+		}
+		ok(w, svc.AnswerChat(req.Question))
+	}
 }
 
 // ─── Query-string helpers ────────────────────────────────────────────────────

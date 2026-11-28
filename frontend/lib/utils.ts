@@ -43,19 +43,19 @@ export function formatTime(iso: string): string {
   }
 }
 
-/** Format ISO date string as relative time ("3s ago", "just now"). */
+/** Format ISO date string as relative time ("3 dtk lalu", "baru saja"). */
 export function formatRelativeTime(iso: string): string {
   if (!iso) return '—';
   try {
     const diffMs = Date.now() - new Date(iso).getTime();
     const diffSec = Math.floor(diffMs / 1000);
-    if (diffSec < 4) return 'just now';
-    if (diffSec < 60) return `${diffSec}s ago`;
+    if (diffSec < 4) return 'baru saja';
+    if (diffSec < 60) return `${diffSec} dtk lalu`;
     const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) return `${diffMin}m ago`;
+    if (diffMin < 60) return `${diffMin} mnt lalu`;
     const diffHr = Math.floor(diffMin / 60);
-    if (diffHr < 24) return `${diffHr}h ago`;
-    return `${Math.floor(diffHr / 24)}d ago`;
+    if (diffHr < 24) return `${diffHr} jam lalu`;
+    return `${Math.floor(diffHr / 24)} hari lalu`;
   } catch {
     return '—';
   }

@@ -1,5 +1,5 @@
 // ──────────────────────────────────────────────────
-// components/ConnectionStatus.tsx — Network Telemetry Mesh
+// components/ConnectionStatus.tsx — Indonesian Network Telemetry Mesh
 // ──────────────────────────────────────────────────
 'use client';
 
@@ -49,12 +49,7 @@ function StatusRow({
       >
         <span className="relative flex h-1.5 w-1.5">
           {pulse && (
-            <span
-              className={cn(
-                'animate-ping absolute inline-flex h-full w-full rounded-full opacity-60',
-                dotColor,
-              )}
-            />
+            <span className={cn('animate-ping absolute inline-flex h-full w-full rounded-full opacity-60', dotColor)} />
           )}
           <span className={cn('relative inline-flex rounded-full h-1.5 w-1.5', dotColor)} />
         </span>
@@ -84,19 +79,17 @@ export default function ConnectionStatus({
     mqttStatus === 'connected'
       ? 'ONLINE'
       : mqttStatus === 'reconnecting'
-      ? 'RETRYING'
+      ? 'MENGHUBUNGKAN'
       : mqttStatus === 'error'
       ? 'ERROR'
       : mqttStatus === 'demo'
-      ? 'SIMULATED'
+      ? 'MODE SIMULASI'
       : 'OFFLINE';
 
   const backendDot = backendConnected ? 'bg-emerald-500' : 'bg-rose-500';
   const backendTextColor = backendConnected ? 'text-emerald-700' : 'text-rose-700';
-  const backendBg = backendConnected
-    ? 'bg-emerald-50 border-emerald-200'
-    : 'bg-rose-50 border-rose-200';
-  const backendLabel = backendConnected ? 'HEALTHY' : 'UNREACHABLE';
+  const backendBg = backendConnected ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200';
+  const backendLabel = backendConnected ? 'AKTIF' : 'TERPUTUS';
 
   const sseDot =
     sseStatus === 'connected'
@@ -126,10 +119,10 @@ export default function ConnectionStatus({
     sseStatus === 'connected'
       ? 'STREAMING'
       : sseStatus === 'connecting'
-      ? 'CONNECTING'
+      ? 'MEMUAT'
       : sseStatus === 'error'
-      ? 'ERROR'
-      : 'IDLE';
+      ? 'TERPUTUS'
+      : 'SIAP';
 
   return (
     <div className="bg-white rounded-xl border border-slate-200/80 p-4 sm:p-5 shadow-xs">
@@ -137,26 +130,17 @@ export default function ConnectionStatus({
         <div className="flex items-center gap-2">
           <Activity size={15} className="text-sky-600" />
           <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
-            Network Telemetry
+            Status Koneksi Jaringan
           </h3>
         </div>
         <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">
-          MESH ACTIVE
+          HTTP + MQTT + SSE
         </span>
       </div>
 
       <div className="space-y-0.5">
         <StatusRow
-          label="MQTT Broker"
-          dotColor={mqttDot}
-          textColor={mqttText}
-          bgColor={mqttBg}
-          statusText={mqttLabel}
-          icon={Radio}
-          pulse={mqttStatus === 'connected'}
-        />
-        <StatusRow
-          label="Go API Daemon"
+          label="Server Backend Go (:8080)"
           dotColor={backendDot}
           textColor={backendTextColor}
           bgColor={backendBg}
@@ -166,7 +150,7 @@ export default function ConnectionStatus({
         />
         {sseStatus && (
           <StatusRow
-            label="SSE Live Stream"
+            label="Aliran Data Real-Time (SSE)"
             dotColor={sseDot}
             textColor={sseTextColor}
             bgColor={sseBg}
@@ -175,11 +159,20 @@ export default function ConnectionStatus({
             pulse={sseStatus === 'connected'}
           />
         )}
+        <StatusRow
+          label="Broker MQTT"
+          dotColor={mqttDot}
+          textColor={mqttText}
+          bgColor={mqttBg}
+          statusText={mqttLabel}
+          icon={Radio}
+          pulse={mqttStatus === 'connected'}
+        />
       </div>
 
       {lastMessageAt && (
         <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
-          <span>Heartbeat sync</span>
+          <span>Paket terakhir diterima</span>
           <span className="font-mono text-slate-700">{formatRelativeTime(lastMessageAt)}</span>
         </div>
       )}

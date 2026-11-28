@@ -1,34 +1,42 @@
 // ──────────────────────────────────────────────────
-// hooks/useTankData.ts — Main data hook combining
-// SSE realtime updates + REST polling for config/status
+// hooks/useTankData.ts — Main telemetry hook combining SSE + REST + Hardware info
 // ──────────────────────────────────────────────────
 'use client';
 
-import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useSSE } from './useSSE';
-import { fetchConfig, fetchHistory, fetchStatus, updateConfig as apiUpdateConfig } from '@/lib/api';
+import {
+  fetchConfig,
+  fetchForecast,
+  fetchHistory,
+  fetchNetworkInfo,
+  fetchStatus,
+  getApiBase,
+  switchOperatingMode,
+  updateConfig as apiUpdateConfig,
+} from '@/lib/api';
 import { generateId } from '@/lib/utils';
 import type {
   ActivityLogEntry,
   AppMode,
+  ForecastResponse,
   MQTTConnectionStatus,
+  NetworkInfoResponse,
   SensorReading,
   SSEEvent,
   StatusResponse,
   TankConfig,
 } from '@/types';
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
-
 const MAX_HISTORY = 50;
 const MAX_LOG_ENTRIES = 100;
 
-// ── State ─────────────────────────────────────────
 export interface TankDataState {
   reading: SensorReading | null;
+  forecast: ForecastResponse | null;
   config: TankConfig | null;
   status: StatusResponse | null;
+  networkInfo: NetworkInfoResponse | null;
   history: SensorReading[];
   activityLog: ActivityLogEntry[];
   sseStatus: 'connecting' | 'connected' | 'disconnected' | 'error';
@@ -38,13 +46,14 @@ export interface TankDataState {
   mqttStatus: MQTTConnectionStatus;
 }
 
-// ── Actions ───────────────────────────────────────
 type Action =
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'SET_ERROR'; payload: string | null }
   | { type: 'SET_CONFIG'; payload: TankConfig }
   | { type: 'SET_STATUS'; payload: StatusResponse }
+  | { type: 'SET_NETWORK_INFO'; payload: NetworkInfoResponse }
   | { type: 'SET_HISTORY'; payload: SensorReading[] }
+  | { type: 'SET_FORECAST'; payload: ForecastResponse | null }
   | { type: 'SET_SSE_STATUS'; payload: TankDataState['sseStatus'] }
   | { type: 'NEW_READING'; payload: SensorReading }
   | { type: 'MARK_STALE' }
@@ -52,7 +61,6 @@ type Action =
   | { type: 'ADD_LOG'; payload: ActivityLogEntry }
   | { type: 'CLEAR_LOG' };
 
-// ── Reducer ───────────────────────────────────────
 function reducer(state: TankDataState, action: Action): TankDataState {
   switch (action.type) {
     case 'SET_LOADING':
@@ -67,10 +75,19 @@ function reducer(state: TankDataState, action: Action): TankDataState {
         status: action.payload,
         mode: action.payload.mode,
         mqttStatus: action.payload.mqttStatus,
-        reading: state.reading ?? action.payload.lastReading,
+        reading: action.payload.lastReading ?? state.reading,
+        error: null,
+      };
+    case 'SET_NETWORK_INFO':
+      return {
+        ...state,
+        networkInfo: action.payload,
+        mode: action.payload.mode,
       };
     case 'SET_HISTORY':
       return { ...state, history: action.payload };
+    case 'SET_FORECAST':
+      return { ...state, forecast: action.payload };
     case 'SET_SSE_STATUS':
       return { ...state, sseStatus: action.payload };
     case 'NEW_READING': {
@@ -98,11 +115,12 @@ function reducer(state: TankDataState, action: Action): TankDataState {
   }
 }
 
-// ── Initial State ─────────────────────────────────
 const initialState: TankDataState = {
   reading: null,
+  forecast: null,
   config: null,
   status: null,
+  networkInfo: null,
   history: [],
   activityLog: [],
   sseStatus: 'connecting',
@@ -112,16 +130,21 @@ const initialState: TankDataState = {
   mqttStatus: 'disconnected',
 };
 
-// ── Hook ──────────────────────────────────────────
 export function useTankData(): TankDataState & {
   refreshConfig: () => void;
+  refreshNetworkInfo: () => void;
+  setOperatingMode: (mode: AppMode) => Promise<void>;
   updateConfig: (config: TankConfig) => Promise<void>;
   clearActivityLog: () => void;
 } {
   const [state, dispatch] = useReducer(reducer, initialState);
   const mountedRef = useRef(true);
+  const [sseUrl, setSseUrl] = useState('');
 
-  // Helper: add activity log entry
+  useEffect(() => {
+    setSseUrl(`${getApiBase()}/api/events`);
+  }, []);
+
   const addLog = useCallback(
     (
       message: string,
@@ -142,32 +165,37 @@ export function useTankData(): TankDataState & {
     [],
   );
 
-  // ── Initial data load ────────────────────────────
   const loadInitialData = useCallback(async () => {
     dispatch({ type: 'SET_LOADING', payload: true });
     dispatch({ type: 'SET_ERROR', payload: null });
 
     try {
-      const [configData, statusData, historyData] = await Promise.all([
+      const [configData, statusData, netData, historyData, forecastData] = await Promise.all([
         fetchConfig(),
         fetchStatus(),
+        fetchNetworkInfo(),
         fetchHistory(MAX_HISTORY),
+        fetchForecast(),
       ]);
 
       if (!mountedRef.current) return;
 
-      if (configData) dispatch({ type: 'SET_CONFIG', payload: configData });
-      if (statusData) dispatch({ type: 'SET_STATUS', payload: statusData });
-      if (historyData.length) {
-        dispatch({ type: 'SET_HISTORY', payload: historyData });
+      if (!configData && !statusData) {
+        throw new Error('Tidak dapat terhubung ke server backend Go pada port 8080.');
       }
 
-      addLog('Dashboard initialized', 'system', 'info');
+      if (configData) dispatch({ type: 'SET_CONFIG', payload: configData });
+      if (statusData) dispatch({ type: 'SET_STATUS', payload: statusData });
+      if (netData) dispatch({ type: 'SET_NETWORK_INFO', payload: netData });
+      if (historyData.length) dispatch({ type: 'SET_HISTORY', payload: historyData });
+      if (forecastData) dispatch({ type: 'SET_FORECAST', payload: forecastData });
+
+      addLog('Dashboard berhasil dimuat', 'system', 'info');
     } catch (err) {
       if (!mountedRef.current) return;
-      const msg = err instanceof Error ? err.message : 'Failed to load data';
+      const msg = err instanceof Error ? err.message : 'Gagal memuat data awal';
       dispatch({ type: 'SET_ERROR', payload: msg });
-      addLog(`Initialization error: ${msg}`, 'system', 'error');
+      addLog(`Koneksi gagal: ${msg}`, 'system', 'error');
     } finally {
       if (mountedRef.current) {
         dispatch({ type: 'SET_LOADING', payload: false });
@@ -178,10 +206,11 @@ export function useTankData(): TankDataState & {
   useEffect(() => {
     mountedRef.current = true;
     loadInitialData();
-    return () => { mountedRef.current = false; };
+    return () => {
+      mountedRef.current = false;
+    };
   }, [loadInitialData]);
 
-  // ── SSE event handler ────────────────────────────
   const handleSSEEvent = useCallback(
     (event: SSEEvent) => {
       if (!mountedRef.current) return;
@@ -190,28 +219,37 @@ export function useTankData(): TankDataState & {
         case 'reading': {
           const reading = event.data as SensorReading;
           dispatch({ type: 'NEW_READING', payload: reading });
-          const level = reading.sensorValid
-            ? `${reading.waterLevelCm.toFixed(1)}cm (${reading.fillPercentage.toFixed(1)}%)`
-            : 'invalid sensor';
+          const text = reading.sensorValid
+            ? `S1=${(reading.waterLevelS1Cm || reading.waterLevelCm).toFixed(1)}cm · S2=${(reading.waterLevelS2Cm ?? 0).toFixed(1)}cm · S3=${(reading.waterLevelS3Cm ?? 0).toFixed(1)}cm`
+            : 'Sensor S1 belum terbaca (cek kabel HC-SR04)';
           addLog(
-            `New reading: ${level} — ${reading.calculatedStatus}`,
+            `${text} — ${reading.calculatedStatus}`,
             'reading',
             reading.calculatedStatus === 'DANGER'
               ? 'error'
-              : reading.calculatedStatus === 'WARNING'
+              : reading.calculatedStatus === 'WARNING' || !reading.sensorValid
               ? 'warning'
               : 'success',
           );
           break;
         }
         case 'status': {
-          const statusData = event.data as StatusResponse;
-          dispatch({ type: 'SET_STATUS', payload: statusData });
+          const statusData = event.data as StatusResponse & { event?: string };
+          if (statusData?.backendStatus) {
+            dispatch({ type: 'SET_STATUS', payload: statusData });
+            fetchNetworkInfo().then((net) => {
+              if (net && mountedRef.current) dispatch({ type: 'SET_NETWORK_INFO', payload: net });
+            });
+          } else if (statusData?.event === 'config_updated') {
+            fetchConfig().then((cfg) => {
+              if (cfg && mountedRef.current) dispatch({ type: 'SET_CONFIG', payload: cfg });
+            });
+          }
           break;
         }
         case 'stale': {
           dispatch({ type: 'MARK_STALE' });
-          addLog('Sensor data is stale — no recent readings', 'stale', 'warning');
+          addLog('Belum ada data baru dari perangkat dalam batas timeout', 'stale', 'warning');
           break;
         }
         case 'connection': {
@@ -219,20 +257,23 @@ export function useTankData(): TankDataState & {
           if (connData?.mqttStatus) {
             dispatch({ type: 'SET_MQTT_STATUS', payload: connData.mqttStatus });
             addLog(
-              `MQTT status: ${connData.mqttStatus}`,
+              `Status MQTT: ${connData.mqttStatus}`,
               'connection',
               connData.mqttStatus === 'connected' ? 'success' : 'warning',
             );
           }
           break;
         }
+        case 'forecast': {
+          const fcData = event.data as ForecastResponse;
+          if (fcData && Array.isArray(fcData.points)) {
+            dispatch({ type: 'SET_FORECAST', payload: fcData });
+          }
+          break;
+        }
         case 'error': {
           const errData = event.data as { message?: string };
-          addLog(
-            `Server error: ${errData?.message ?? 'Unknown error'}`,
-            'error',
-            'error',
-          );
+          addLog(`Server error: ${errData?.message ?? 'Kesalahan sistem'}`, 'error', 'error');
           break;
         }
       }
@@ -240,51 +281,70 @@ export function useTankData(): TankDataState & {
     [addLog],
   );
 
-  // ── SSE connection status ─────────────────────────
-  const handleSSEStatusChange = useCallback(
-    (newStatus: TankDataState['sseStatus']) => {
-      dispatch({ type: 'SET_SSE_STATUS', payload: newStatus });
-      if (newStatus === 'connected') {
-        addLog('Real-time connection established', 'system', 'success');
-      } else if (newStatus === 'disconnected' || newStatus === 'error') {
-        addLog('Real-time connection lost, reconnecting…', 'system', 'warning');
-      }
-    },
-    [addLog],
-  );
-
   const { connectionStatus } = useSSE({
-    url: `${API_BASE}/api/events`,
+    url: sseUrl,
     onEvent: handleSSEEvent,
-    enabled: true,
+    enabled: sseUrl !== '',
   });
 
-  // Sync SSE connection status into state
   useEffect(() => {
     dispatch({ type: 'SET_SSE_STATUS', payload: connectionStatus });
     if (connectionStatus === 'connected') {
-      addLog('Real-time connection established', 'system', 'success');
+      addLog('Aliran data real-time terhubung', 'system', 'success');
+      if (state.error || !state.config) {
+        loadInitialData();
+      }
     } else if (connectionStatus === 'disconnected') {
-      addLog('Real-time connection lost, reconnecting…', 'system', 'warning');
+      addLog('Aliran real-time terputus, menghubungkan ulang…', 'system', 'warning');
     }
-  }, [connectionStatus, addLog]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [connectionStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Exposed actions ───────────────────────────────
   const refreshConfig = useCallback(() => {
     fetchConfig().then((cfg) => {
       if (cfg && mountedRef.current) {
         dispatch({ type: 'SET_CONFIG', payload: cfg });
-        addLog('Configuration refreshed', 'system', 'info');
       }
     });
-  }, [addLog]);
+  }, []);
+
+  const refreshNetworkInfo = useCallback(() => {
+    fetchNetworkInfo().then((net) => {
+      if (net && mountedRef.current) {
+        dispatch({ type: 'SET_NETWORK_INFO', payload: net });
+      }
+    });
+  }, []);
+
+  const setOperatingMode = useCallback(
+    async (mode: AppMode) => {
+      const st = await switchOperatingMode(mode);
+      if (st && mountedRef.current) {
+        dispatch({ type: 'SET_STATUS', payload: st });
+        const [net, hist, fc] = await Promise.all([
+          fetchNetworkInfo(),
+          fetchHistory(MAX_HISTORY),
+          fetchForecast(),
+        ]);
+        if (!mountedRef.current) return;
+        if (net) dispatch({ type: 'SET_NETWORK_INFO', payload: net });
+        dispatch({ type: 'SET_HISTORY', payload: hist });
+        if (fc) dispatch({ type: 'SET_FORECAST', payload: fc });
+        addLog(
+          mode === 'demo' ? 'Mode Simulasi Demo diaktifkan' : 'Dialihkan ke Mode Perangkat Nyata (LIVE)',
+          'system',
+          'info',
+        );
+      }
+    },
+    [addLog],
+  );
 
   const updateConfig = useCallback(
     async (config: TankConfig) => {
       const updated = await apiUpdateConfig(config);
       if (mountedRef.current) {
         dispatch({ type: 'SET_CONFIG', payload: updated });
-        addLog('Tank configuration updated', 'system', 'success');
+        addLog('Konfigurasi tangki & parameter hidraulika diperbarui', 'system', 'success');
       }
     },
     [addLog],
@@ -297,6 +357,8 @@ export function useTankData(): TankDataState & {
   return {
     ...state,
     refreshConfig,
+    refreshNetworkInfo,
+    setOperatingMode,
     updateConfig,
     clearActivityLog,
   };

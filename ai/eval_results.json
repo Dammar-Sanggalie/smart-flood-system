@@ -1,0 +1,33 @@
+{
+  "architecture": "LSTM(input=1, hidden=32, lookback=30, horizon=30)",
+  "dataset": {
+    "total": 3940,
+    "train": 2758,
+    "val": 591,
+    "test": 591
+  },
+  "epochs": 80,
+  "trainingDurationSeconds": 18.28,
+  "testMetricsOverall": {
+    "rmseCm": 4.4473,
+    "maeCm": 2.7322,
+    "r2": 0.9537
+  },
+  "testMetricsStep8": {
+    "rmseCm": 2.1252,
+    "maeCm": 1.5224,
+    "r2": 0.9895
+  },
+  "testMetricsStep15": {
+    "rmseCm": 3.7521,
+    "maeCm": 2.6636,
+    "r2": 0.9668
+  },
+  "testMetricsStep30": {
+    "rmseCm": 7.6186,
+    "maeCm": 5.225,
+    "r2": 0.8622
+  },
+  "pi95CoveragePct": 94.67,
+  "pythonAvgInferenceMs": 0.0314
+}
