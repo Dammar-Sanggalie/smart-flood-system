@@ -1,9 +1,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// components/SpatialRunoutPanel.tsx — 3-Sensor Flood Wave Velocity & Runout
+// components/SpatialRunoutPanel.tsx — 3-Sensor Flood Wave Velocity & Runout (Shadcn UI)
 // ─────────────────────────────────────────────────────────────────────────────
 'use client';
 
 import { Wind, ArrowRight, Waves, MapPin, Gauge } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 import type { ForecastResponse, SensorReading, TankConfig } from '@/types';
 
@@ -37,157 +40,151 @@ export default function SpatialRunoutPanel({
   const isDangerSpread = reachStatus.includes('S3') || s3Lvl >= 3.0;
   const isSpilling = sp?.spilloverActive || reachStatus.includes('S2');
 
-  const statusPillClass = isDangerSpread
-    ? 'bg-rose-50 text-rose-800 border-rose-200'
+  const badgeVariant = isDangerSpread
+    ? 'danger'
     : isSpilling
-    ? 'bg-amber-50 text-amber-800 border-amber-200'
-    : 'bg-emerald-50 text-emerald-800 border-emerald-200';
+    ? 'warning'
+    : 'success';
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-soft space-y-5">
+    <Card className="border-border/70 shadow-xs">
       {/* Header */}
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200/80 flex items-center justify-center text-sky-600 shrink-0">
-            <Waves size={18} />
+      <CardHeader className="p-4 sm:p-5 pb-2">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-md bg-muted/60 border border-border/50 text-sky-600 shrink-0">
+              <Waves size={16} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <CardTitle className="text-sm font-semibold tracking-tight text-foreground">
+                  Propagasi Kecepatan Luapan Datar 3-Sensor
+                </CardTitle>
+                <Badge variant={badgeVariant} className="font-mono text-[10px] px-2 py-0">
+                  {reachStatus}
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Estimasi hidraulika kecepatan Manning saat air melimpas melewati sekat wadah (S1→S2→S3)
+              </p>
+            </div>
           </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-sm font-bold text-slate-900 tracking-tight">
-                Prediksi Propagasi Luapan Datar 3-Sensor (Manning + Cross-Correlation)
-              </h3>
-              <span className={cn('px-2.5 py-0.5 rounded-full text-[11px] font-bold border', statusPillClass)}>
-                {reachStatus}
+
+          {sp && sp.observedCelerityCmPerSec > 0 && (
+            <Badge variant="outline" className="gap-1.5 px-2 py-0.5 text-xs font-mono font-medium text-muted-foreground border-border">
+              <Gauge size={12} />
+              Obs S1→S2: {sp.observedCelerityCmPerSec.toFixed(1)} cm/s
+            </Badge>
+          )}
+        </div>
+      </CardHeader>
+
+      <CardContent className="p-4 sm:p-5 pt-0 space-y-4">
+        {/* Key Spatial Metrics Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="p-3 rounded-lg bg-muted/30 border border-border/50">
+            <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
+              <Wind size={12} className="text-sky-600" />
+              Kecepatan Aliran (Manning)
+            </span>
+            <div className="flex items-baseline gap-1 mt-1">
+              <span className="text-xl font-bold font-mono text-foreground">
+                {velocityCmS.toFixed(1)}
+              </span>
+              <span className="text-xs text-muted-foreground">cm/dtk</span>
+              <span className="text-[11px] text-muted-foreground font-mono ml-1">
+                ({velocityMS.toFixed(2)} m/s)
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Mengukur kecepatan aliran saat melimpas melewati tanggul (S1→S2) serta estimasi jarak jangkauan genangan ke dataran hilir (S3)
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              Slope S={config?.channelSlope ?? 0.008} · n={config?.manningN ?? 0.025}
+            </p>
+          </div>
+
+          <div className="p-3 rounded-lg bg-muted/30 border border-border/50">
+            <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
+              <ArrowRight size={12} className="text-emerald-600" />
+              Radius Jangkauan Luapan
+            </span>
+            <div className="flex items-baseline gap-1 mt-1">
+              <span className="text-xl font-bold font-mono text-foreground">
+                {runoutCm.toFixed(1)}
+              </span>
+              <span className="text-xs text-muted-foreground">cm</span>
+              <span className="text-[11px] text-muted-foreground font-mono ml-1">
+                ({(sp?.estimatedRunoutMeters ?? runoutCm / 100).toFixed(2)} m)
+              </span>
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              Batas bentang akuarium: {totalSpan} cm
+            </p>
+          </div>
+
+          <div className="p-3 rounded-lg bg-muted/30 border border-border/50">
+            <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
+              <MapPin size={12} className="text-amber-600" />
+              Perkiraan Tiba S2 (Pelimpah)
+            </span>
+            <div className="flex items-baseline gap-1 mt-1">
+              <span className="text-base font-bold font-mono text-foreground">
+                {sp?.etaS2Label ?? 'Aman (Belum Meluap)'}
+              </span>
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              Jarak S1 ke S2: {dist12} cm
+            </p>
+          </div>
+
+          <div className="p-3 rounded-lg bg-muted/30 border border-border/50">
+            <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
+              <MapPin size={12} className="text-rose-600" />
+              Perkiraan Tiba S3 (Dataran Hilir)
+            </span>
+            <div className="flex items-baseline gap-1 mt-1">
+              <span className="text-base font-bold font-mono text-foreground">
+                {sp?.etaS3Label ?? 'Terkendali'}
+              </span>
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              Jarak S2 ke S3: {dist23} cm
             </p>
           </div>
         </div>
 
-        {sp && sp.observedCelerityCmPerSec > 0 && (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-50 text-violet-800 border border-violet-200 text-[11px] font-mono font-semibold">
-            <Gauge size={12} />
-            Obs S1→S2: {sp.observedCelerityCmPerSec.toFixed(1)} cm/dtk (r={sp.celerityCorrelation.toFixed(2)})
-          </span>
-        )}
-      </div>
-
-      {/* Key Spatial Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/70">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-            <Wind size={11} className="text-sky-600" />
-            Kecepatan Luapan Datar
-          </span>
-          <p className="font-mono text-xl font-extrabold text-slate-900 mt-1">
-            {velocityCmS.toFixed(1)}{' '}
-            <span className="text-xs font-semibold text-slate-500 font-sans">cm/dtk</span>
-          </p>
-          <p className="text-[11px] font-mono text-slate-500 mt-0.5">
-            ≈ {velocityMS.toFixed(2)} m/dtk · Debet {sp ? sp.spilloverFlowLitersPerSec.toFixed(2) : '0.00'} L/dtk
-          </p>
-        </div>
-
-        <div className="p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/70">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-            <ArrowRight size={11} className="text-violet-600" />
-            Prediksi Jarak Genangan
-          </span>
-          <p className="font-mono text-xl font-extrabold text-violet-700 mt-1">
-            {runoutCm.toFixed(1)}{' '}
-            <span className="text-xs font-semibold text-slate-500 font-sans">cm</span>
-          </p>
-          <p className="text-[11px] font-mono text-slate-500 mt-0.5">
-            ≈ {(sp?.estimatedRunoutMeters ?? 0).toFixed(2)} m (tebal aliran {(sp?.sheetDepthCm ?? 0).toFixed(1)} cm)
-          </p>
-        </div>
-
-        <div className="p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/70">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-            <MapPin size={11} className="text-teal-600" />
-            ETA Sektor Pelimpah (S2)
-          </span>
-          <p className="font-mono text-sm sm:text-base font-extrabold text-slate-900 mt-1.5 truncate">
-            {sp?.etaS2Label ?? 'Belum Meluap'}
-          </p>
-          <p className="text-[11px] font-mono text-slate-500 mt-0.5">
-            Tinggi S2: {s2Lvl.toFixed(1)} cm (jarak {dist12.toFixed(0)} cm)
-          </p>
-        </div>
-
-        <div className="p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/70">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-            <MapPin size={11} className="text-amber-600" />
-            ETA Dataran Hilir (S3)
-          </span>
-          <p
-            className={cn(
-              'font-mono text-sm sm:text-base font-extrabold mt-1.5 truncate',
-              isDangerSpread ? 'text-rose-700' : 'text-slate-900',
-            )}
-          >
-            {sp?.etaS3Label ?? 'Aman'}
-          </p>
-          <p className="text-[11px] font-mono text-slate-500 mt-0.5">
-            Tinggi S3: {s3Lvl.toFixed(1)} cm (jarak {totalSpan.toFixed(0)} cm)
-          </p>
-        </div>
-      </div>
-
-      {/* 3-Node Horizontal Propagation Track */}
-      <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-2.5">
-        <div className="flex items-center justify-between text-[11px] font-medium text-slate-600 flex-wrap gap-2">
-          <span>
-            Jejak Propagasi Horizontal (Bibir Tanggul: <strong className="font-mono text-slate-800">{(sp?.crestHeightCm ?? 70).toFixed(0)} cm</strong> · S1 Aktual: <strong className="font-mono text-sky-700">{s1Lvl.toFixed(1)} cm</strong>)
-          </span>
-          <span className="font-mono text-slate-500">
-            Rentang Lintasan: 0 → {totalSpan.toFixed(0)} cm
-          </span>
-        </div>
-
-        <div className="relative h-6 bg-slate-200/80 rounded-full overflow-hidden border border-slate-300/70">
-          {/* Predicted Flood Runout Wave Wedge */}
-          <div
-            className={cn(
-              'h-full transition-all duration-700 rounded-full flex items-center justify-end pr-2',
-              isDangerSpread
-                ? 'bg-gradient-to-r from-sky-500 via-amber-500 to-rose-500'
-                : 'bg-gradient-to-r from-sky-500 to-cyan-400',
-            )}
-            style={{ width: `${runoutPct}%` }}
-          >
-            {runoutPct > 14 && (
-              <span className="text-[10px] font-mono font-bold text-white drop-shadow-xs">
-                {runoutCm.toFixed(0)} cm
-              </span>
-            )}
+        {/* Spatial Spread Progress Bar with Shadcn Progress Component */}
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-sky-500" />
+              Titik S1 (Hulu: {s1Lvl.toFixed(1)} cm)
+            </span>
+            <span className="flex items-center gap-1.5" style={{ marginLeft: `${s2MarkerPct * 0.3}%` }}>
+              <span className="w-2 h-2 rounded-full bg-teal-500" />
+              Titik S2 (Pelimpah: {s2Lvl.toFixed(1)} cm)
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-rose-500" />
+              Titik S3 (Hilir: {s3Lvl.toFixed(1)} cm)
+            </span>
           </div>
 
-          {/* S2 Sensor Marker Pin */}
-          <div
-            className="absolute top-0 bottom-0 w-0.5 bg-teal-700/80 z-10"
-            style={{ left: `${s2MarkerPct}%` }}
-            title={`Sensor S2 (${dist12} cm)`}
-          />
-        </div>
+          <div className="relative">
+            <Progress value={runoutPct} className="h-3" />
+            {/* S2 Divider Pin */}
+            <div
+              className="absolute top-0 bottom-0 w-0.5 bg-slate-400/80 z-10"
+              style={{ left: `${s2MarkerPct}%` }}
+              title={`Posisi Sensor S2 (${dist12} cm)`}
+            />
+          </div>
 
-        <div className="grid grid-cols-3 text-[11px] font-mono">
-          <div className="text-left">
-            <span className="font-bold text-sky-700">● S1 Hulu (0 cm)</span>
-            <span className="text-slate-500 block">{s1Lvl.toFixed(1)} cm</span>
-          </div>
-          <div className="text-center">
-            <span className="font-bold text-teal-700">● S2 Pelimpah ({dist12.toFixed(0)} cm)</span>
-            <span className="text-slate-500 block">{s2Lvl.toFixed(1)} cm</span>
-          </div>
-          <div className="text-right">
-            <span className="font-bold text-amber-700">● S3 Dataran ({totalSpan.toFixed(0)} cm)</span>
-            <span className="text-slate-500 block">{s3Lvl.toFixed(1)} cm</span>
+          <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono">
+            <span>0 cm</span>
+            <span style={{ marginLeft: `${s2MarkerPct * 0.2}%` }}>Sekat S2: {dist12} cm</span>
+            <span>Ujung Hilir: {totalSpan} cm</span>
           </div>
         </div>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }

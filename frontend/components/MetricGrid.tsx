@@ -63,64 +63,54 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
     : 'MENUNGGU';
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-5">
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 sm:gap-4">
       {/* 1. Sensor S1 Hulu */}
       <MetricCard
-        label="Tinggi Air S1 (Hulu)"
+        label="Wadah A (Hulu S1)"
         value={formatNumber(s1Lvl, 1)}
         unit="cm"
         icon={Droplets}
         status={status}
         isInvalid={showInvalid}
         highlight={!showInvalid && Boolean(reading) && activeSensor === 1}
-        iconBgClass="bg-sky-50 border-sky-200/80"
-        iconColorClass="text-sky-600"
         subtext={
           activeSensor === 1 && reading && !showInvalid
-            ? `Pemicu aktif · Jarak air ${formatNumber(reading.distanceS1Cm || reading.distanceCm, 1)} cm`
+            ? `Pemicu aktif · Sisa jarak ${formatNumber(reading.distanceS1Cm || reading.distanceCm, 1)} cm`
             : config
-            ? `Batas dalam tangki: ${config.depthCm} cm`
-            : 'Tangki / Sungai Utama'
+            ? `Batas tangki: ${config.depthCm} cm`
+            : 'Sungai / Saluran Hulu'
         }
       />
 
       {/* 2. Sensor S2 Pelimpah */}
       <MetricCard
-        label="Sensor S2 (Pelimpah)"
+        label="Wadah B (Pelimpah S2)"
         value={formatNumber(s2Lvl, 1)}
         unit="cm"
         icon={Waves}
         status={s2Lvl && s2Lvl >= 3 ? 'WARNING' : 'SAFE'}
         isInvalid={showInvalid}
         highlight={!showInvalid && Boolean(reading) && activeSensor === 2}
-        iconBgClass="bg-teal-50 border-teal-200/80"
-        iconColorClass="text-teal-600"
         subtext={
           activeSensor === 2 && reading && !showInvalid
-            ? `Pemicu aktif · Jarak sensor ${formatNumber(reading.distanceS2Cm, 1)} cm`
-            : config
-            ? `Jarak ${config.distanceS1ToS2Cm ?? 40} cm dari Hulu S1`
-            : 'Deteksi awal luapan tanggul'
+            ? `Pemicu aktif · Sisa jarak ${formatNumber(reading.distanceS2Cm, 1)} cm`
+            : 'Sekat tengah pelimpas'
         }
       />
 
       {/* 3. Sensor S3 Dataran Hilir */}
       <MetricCard
-        label="Sensor S3 (Dataran Hilir)"
+        label="Wadah C (Hilir S3)"
         value={formatNumber(s3Lvl, 1)}
         unit="cm"
         icon={MapPin}
         status={s3Lvl && s3Lvl >= 5 ? 'DANGER' : 'SAFE'}
         isInvalid={showInvalid}
         highlight={!showInvalid && Boolean(reading) && activeSensor === 3}
-        iconBgClass="bg-amber-50 border-amber-200/80"
-        iconColorClass="text-amber-600"
         subtext={
           activeSensor === 3 && reading && !showInvalid
-            ? `Pemicu aktif · Jarak sensor ${formatNumber(reading.distanceS3Cm, 1)} cm`
-            : config
-            ? `Jarak ${(config.distanceS1ToS2Cm ?? 40) + (config.distanceS2ToS3Cm ?? 50)} cm dari Hulu`
-            : 'Pemantauan banjir permukiman'
+            ? `Pemicu aktif · Sisa jarak ${formatNumber(reading.distanceS3Cm, 1)} cm`
+            : 'Dataran pemukiman hilir'
         }
       />
 
@@ -133,8 +123,6 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
         status={status}
         isInvalid={showInvalid}
         progressPercent={reading?.fillPercentage}
-        iconBgClass="bg-indigo-50 border-indigo-200/80"
-        iconColorClass="text-indigo-600"
         subtext={
           reading && !showInvalid
             ? `${formatNumber(reading.fillPercentage, 0)}% kapasitas terisi`
@@ -144,30 +132,26 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
 
       {/* 5. Volume Air */}
       <MetricCard
-        label="Volume Air (S1)"
+        label="Volume Air Kumulatif"
         value={formatNumber(vol, 1)}
         unit="Liter"
         icon={FlaskConical}
         isInvalid={showInvalid}
-        iconBgClass="bg-blue-50 border-blue-200/80"
-        iconColorClass="text-blue-600"
         subtext={
           capacity !== null && vol !== undefined && !showInvalid
-            ? `Sisa ruang ${formatNumber(Math.max(0, capacity - vol), 1)} L dari ${formatNumber(capacity, 0)} L`
-            : 'Kapasitas volumetrik tangki'
+            ? `Sisa ${formatNumber(Math.max(0, capacity - vol), 1)} L dari ${formatNumber(capacity, 0)} L`
+            : 'Volume fluida akuarium'
         }
       />
 
       {/* 6. Status Risiko */}
       <MetricCard
-        label="Status Risiko Banjir"
+        label="Status Risiko Sistem"
         value={statusLabelIndo}
         icon={ShieldAlert}
         status={showInvalid ? 'INVALID' : status}
         isInvalid={false}
         highlight={status === 'DANGER' && !showInvalid}
-        iconBgClass={statusIconBg}
-        iconColorClass={statusIconColor}
         subtext={
           reading?.uptimeSeconds
             ? `Aktif ${Math.floor(reading.uptimeSeconds / 60)}m ${reading.uptimeSeconds % 60}s`

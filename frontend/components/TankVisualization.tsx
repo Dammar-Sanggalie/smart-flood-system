@@ -7,6 +7,9 @@ import dynamic from 'next/dynamic';
 import React, { useState, useCallback } from 'react';
 import { RotateCcw, AlertTriangle, Clock, Compass, Layers } from 'lucide-react';
 import StatusBadge from './StatusBadge';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import type { ForecastResponse, SensorReading, TankConfig, WaterStatus } from '@/types';
 
 const TankScene = dynamic(() => import('./TankScene'), {
@@ -87,13 +90,13 @@ export default function TankVisualization({
   }, []);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-soft flex flex-col h-full">
+    <Card className="border-border/70 shadow-xs overflow-hidden flex flex-col h-full">
       {/* Header Bar */}
-      <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-slate-200/80">
+      <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-border/70">
         <div className="flex items-center gap-2.5">
           <div className="w-2 h-2 rounded-full bg-sky-500" />
-          <h2 className="text-sm font-semibold text-slate-900 tracking-tight">
-            Kembar Digital 3D (3-Zona)
+          <h2 className="text-sm font-semibold text-foreground tracking-tight">
+            Kembar Digital 3D (3 Wadah Bersekat)
           </h2>
           {reading && (
             <StatusBadge
@@ -106,19 +109,21 @@ export default function TankVisualization({
 
         <div className="flex items-center gap-2">
           {config && (
-            <div className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-mono">
-              <Layers size={11} className="text-slate-400" />
+            <Badge variant="outline" className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-mono text-muted-foreground border-border">
+              <Layers size={11} />
               <span>{config.lengthCm}×{config.widthCm}×{config.depthCm} cm</span>
-            </div>
+            </Badge>
           )}
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={handleReset}
             title="Kembalikan Sudut Kamera 3D"
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
+            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground gap-1"
           >
-            <RotateCcw size={12} className="text-slate-400" />
+            <RotateCcw size={12} />
             <span className="hidden sm:inline">Reset Sudut</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -233,6 +238,6 @@ export default function TankVisualization({
           </div>
         )}
       </div>
-    </div>
+    </Card>
   );
 }

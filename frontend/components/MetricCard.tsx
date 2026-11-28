@@ -1,10 +1,12 @@
 // ──────────────────────────────────────────────────
-// components/MetricCard.tsx — High-Precision Metric Card
+// components/MetricCard.tsx — Minimalist Shadcn Metric Card
 // ──────────────────────────────────────────────────
 'use client';
 
 import type { LucideIcon } from 'lucide-react';
-import { cn, getStatusColor } from '@/lib/utils';
+import { Card, CardContent } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+import { cn } from '@/lib/utils';
 import type { WaterStatus } from '@/types';
 
 interface MetricCardProps {
@@ -31,74 +33,65 @@ export default function MetricCard({
   isInvalid = false,
   highlight = false,
   progressPercent,
-  iconBgClass = 'bg-slate-50 border-slate-100',
-  iconColorClass = 'text-slate-500',
 }: MetricCardProps) {
-  const valueColor = status && !isInvalid ? getStatusColor(status) : 'text-slate-900';
+  const getStatusColor = () => {
+    if (isInvalid) return 'text-muted-foreground';
+    if (status === 'DANGER') return 'text-rose-600 dark:text-rose-400';
+    if (status === 'WARNING') return 'text-amber-600 dark:text-amber-400';
+    if (status === 'SAFE') return 'text-emerald-600 dark:text-emerald-400';
+    return 'text-foreground';
+  };
 
   return (
-    <div
+    <Card
       className={cn(
-        'group relative bg-white rounded-2xl border border-slate-200/80 p-5',
-        'flex flex-col justify-between overflow-hidden transition-all duration-200 shadow-soft',
-        'hover:border-slate-300 hover:shadow-card-hover',
-        highlight && 'ring-2 ring-sky-500/20 border-sky-300',
+        'transition-all duration-200 border-border/70 hover:border-border hover:shadow-xs',
+        highlight && 'border-primary/60 ring-1 ring-primary/20 bg-primary/[0.02]'
       )}
     >
-      {/* Top Header */}
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-          {label}
-        </span>
-        <div
-          className={cn(
-            'w-8 h-8 rounded-xl border flex items-center justify-center transition-transform group-hover:scale-105 shrink-0',
-            iconBgClass,
-            iconColorClass,
-          )}
-        >
-          <Icon size={15} />
+      <CardContent className="p-4 sm:p-5 flex flex-col justify-between h-full space-y-3">
+        {/* Top Header */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-muted-foreground tracking-tight">
+            {label}
+          </span>
+          <div className="p-1.5 rounded-md bg-muted/60 text-muted-foreground border border-border/40">
+            <Icon size={14} />
+          </div>
         </div>
-      </div>
 
-      {/* Main Metric Value */}
-      <div className="flex items-baseline gap-1.5 my-1.5">
-        <span
-          className={cn(
-            'text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums transition-colors',
-            isInvalid ? 'text-slate-300' : valueColor,
-          )}
-        >
-          {isInvalid ? '—' : value}
-        </span>
-        {unit && !isInvalid && (
-          <span className="text-xs font-bold text-slate-400 font-sans">{unit}</span>
-        )}
-      </div>
-
-      {/* Optional Progress Mini-bar */}
-      {typeof progressPercent === 'number' && !isInvalid && (
-        <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden mt-1 mb-2">
-          <div
+        {/* Main Value */}
+        <div className="flex items-baseline gap-1.5 my-0.5">
+          <span
             className={cn(
-              'h-full rounded-full transition-all duration-500',
-              status === 'DANGER'
-                ? 'bg-gradient-to-r from-amber-500 to-rose-600'
-                : status === 'WARNING'
-                ? 'bg-gradient-to-r from-amber-400 to-amber-600'
-                : 'bg-gradient-to-r from-cyan-400 to-sky-600',
+              'text-2xl sm:text-3xl font-bold font-mono tracking-tight tabular-nums',
+              getStatusColor()
             )}
-            style={{ width: `${Math.min(Math.max(progressPercent, 0), 100)}%` }}
-          />
+          >
+            {isInvalid ? '—' : value}
+          </span>
+          {unit && !isInvalid && (
+            <span className="text-xs font-medium text-muted-foreground">{unit}</span>
+          )}
         </div>
-      )}
 
-      {/* Subtext info */}
-      {subtext && (
-        <div className="pt-2.5 mt-auto border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
-          <span className="truncate">{subtext}</span>
-        </div>
-      )}
-    </div>
+        {/* Optional Progress Bar */}
+        {typeof progressPercent === 'number' && !isInvalid && (
+          <div className="space-y-1">
+            <Progress
+              value={Math.min(Math.max(progressPercent, 0), 100)}
+              className="h-1 bg-muted"
+            />
+          </div>
+        )}
+
+        {/* Subtext info */}
+        {subtext && (
+          <div className="pt-2 border-t border-border/50 text-[11px] text-muted-foreground truncate">
+            {subtext}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }

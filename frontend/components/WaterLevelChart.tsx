@@ -15,6 +15,8 @@ import {
   ReferenceLine,
 } from 'recharts';
 import { BrainCircuit, TrendingUp, TrendingDown, Minus, Clock } from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { formatTime } from '@/lib/utils';
 import type { ForecastResponse, SensorReading } from '@/types';
 
@@ -159,31 +161,31 @@ export default function WaterLevelChart({
       : 'bg-slate-50 text-slate-700 border-slate-200';
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-soft flex flex-col justify-between h-full">
+    <Card className="border-border/70 p-4 sm:p-5 shadow-xs flex flex-col justify-between h-full">
       {/* Header */}
       <div className="flex items-start justify-between gap-3 mb-3 flex-wrap">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-sm font-semibold text-slate-900 tracking-tight">
+            <h2 className="text-sm font-semibold text-foreground tracking-tight">
               Grafik Ketinggian Air 3-Sensor &amp; Prediksi LSTM
             </h2>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+            <Badge variant="outline" className="text-[10px] font-mono text-muted-foreground border-border py-0">
               {actualPoints.length} riwayat · {forecast?.points?.length ?? 0} prediksi
-            </span>
+            </Badge>
             {forecast && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-violet-50 text-violet-700 border border-violet-200">
+              <Badge variant="secondary" className="gap-1 text-[10px] font-mono py-0 text-violet-700 bg-violet-50 border border-violet-200">
                 <BrainCircuit size={11} />
                 RMSE {forecast.testRmse.toFixed(2)} cm
-              </span>
+              </Badge>
             )}
           </div>
-          <p className="text-[11px] text-slate-500 font-medium mt-0.5">
-            S1 Hulu (biru) · S2 Pelimpah (teal) · S3 Dataran (jingga) + Prediksi LSTM & 95% CI (ungu)
+          <p className="text-[11px] text-muted-foreground font-medium mt-0.5">
+            S1 Hulu (biru) · S2 Pelimpah (teal) · S3 Dataran (jingga) + Prediksi LSTM &amp; 95% CI (ungu)
           </p>
         </div>
 
         {/* Legend */}
-        <div className="hidden xl:flex items-center gap-2.5 text-[11px] font-medium text-slate-500">
+        <div className="hidden xl:flex items-center gap-2.5 text-[11px] font-medium text-muted-foreground">
           <div className="flex items-center gap-1">
             <span className="w-2.5 h-0.5 bg-sky-600 rounded-full" />
             <span>S1</span>
@@ -198,14 +200,14 @@ export default function WaterLevelChart({
           </div>
           <div className="flex items-center gap-1">
             <span className="w-3 border-t-2 border-dashed border-violet-600" />
-            <span className="text-violet-700">LSTM</span>
+            <span className="text-violet-700 font-mono">LSTM</span>
           </div>
         </div>
       </div>
 
       {/* Compact AI Forecast KPI Bar */}
       {forecast && (
-        <div className="grid grid-cols-3 gap-2.5 mb-4 p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/70 text-xs">
+        <div className="grid grid-cols-3 gap-2.5 mb-3 p-2 rounded-lg bg-muted/40 border border-border/50 text-xs">
           <div className="flex items-center gap-2 min-w-0">
             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold ${trendBadgeColor}`}>
               <TrendIcon size={12} />
@@ -214,7 +216,7 @@ export default function WaterLevelChart({
             </span>
           </div>
           <div className="text-center">
-            <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
               Prediksi S1 +30 Step
             </span>
             <span className="font-mono font-bold text-violet-700">
@@ -222,7 +224,7 @@ export default function WaterLevelChart({
             </span>
           </div>
           <div className="text-right">
-            <span className="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-end gap-1">
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center justify-end gap-1">
               <Clock size={10} />
               ETTF ({dangerCm.toFixed(0)} cm)
             </span>
@@ -369,6 +371,6 @@ export default function WaterLevelChart({
           </ResponsiveContainer>
         </div>
       )}
-    </div>
+    </Card>
   );
 }

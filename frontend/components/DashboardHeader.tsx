@@ -1,11 +1,13 @@
 // ──────────────────────────────────────────────────
-// components/DashboardHeader.tsx — Clean Indonesian Header & Hardware Status
+// components/DashboardHeader.tsx — Minimalist Modern Header
 // ──────────────────────────────────────────────────
 'use client';
 
 import { useState } from 'react';
-import { Settings, Cpu, Activity, Info, X } from 'lucide-react';
+import { Settings, Cpu, Activity, Info, X, Droplets } from 'lucide-react';
 import { cn, getMQTTStatusColor, getMQTTDotColor, formatRelativeTime } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import type { AppMode, MQTTConnectionStatus } from '@/types';
 
 interface DashboardHeaderProps {
@@ -19,38 +21,22 @@ interface DashboardHeaderProps {
 
 function BrandLogo() {
   return (
-    <div className="flex items-center gap-3">
-      <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-sky-50 via-cyan-50 to-blue-100/70 border border-sky-200/80 shadow-sm flex items-center justify-center overflow-hidden shrink-0 group">
-        <svg
-          viewBox="0 0 36 36"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className="w-6 h-6 transform group-hover:scale-105 transition-transform duration-300"
-        >
-          <path d="M6 18C6 11.3726 11.3726 6 18 6" stroke="#0284c7" strokeWidth="2.2" strokeLinecap="round" strokeOpacity="0.4" />
-          <path d="M10 18C10 13.5817 13.5817 10 18 10" stroke="#0284c7" strokeWidth="2.2" strokeLinecap="round" strokeOpacity="0.8" />
-          <path d="M18 13C18 13 23 19.2 23 22.5C23 25.2614 20.7614 27.5 18 27.5C15.2386 27.5 13 25.2614 13 22.5C13 19.2 18 13 18 13Z" fill="url(#logoGrad2)" />
-          <ellipse cx="16.5" cy="21.5" rx="1.5" ry="2.5" transform="rotate(-25 16.5 21.5)" fill="white" fillOpacity="0.85" />
-          <defs>
-            <linearGradient id="logoGrad2" x1="13" y1="13" x2="23" y2="27.5" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#0ea5e9" />
-              <stop offset="1" stopColor="#1d4ed8" />
-            </linearGradient>
-          </defs>
-        </svg>
+    <div className="flex items-center gap-2.5">
+      <div className="w-8 h-8 rounded-md bg-sky-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+        <Droplets className="w-4 h-4" />
       </div>
 
       <div className="flex flex-col">
-        <div className="flex items-center gap-1.5">
-          <span className="font-extrabold text-base tracking-tight text-slate-900 font-sans">
-            Smart<span className="text-sky-600">Flood</span>
+        <div className="flex items-center gap-2">
+          <span className="font-bold text-sm sm:text-base tracking-tight text-foreground">
+            SmartFlood <span className="text-sky-600">AI</span>
           </span>
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold font-mono tracking-wider bg-sky-50 text-sky-700 border border-sky-200/80">
-            3-SENSOR AI
-          </span>
+          <Badge variant="outline" className="text-[10px] font-mono py-0 px-1.5 h-4.5 text-muted-foreground border-border">
+            3-CHAMBER
+          </Badge>
         </div>
-        <span className="text-[11px] text-slate-500 font-medium tracking-tight hidden sm:block">
-          Deteksi Banjir Real-Time &amp; Prediksi Luapan Datar
+        <span className="text-[11px] text-muted-foreground hidden sm:block">
+          Monitoring Banjir &amp; Prediksi Luapan Datar Real-Time
         </span>
       </div>
     </div>
@@ -69,93 +55,89 @@ export default function DashboardHeader({
   const mqttText = getMQTTStatusColor(mqttStatus);
 
   return (
-    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-50 bg-background/95 backdrop-blur-md border-b border-border/80">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
         <BrandLogo />
 
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           {mode === 'demo' ? (
             <div className="relative">
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => setShowDemoInfo((v) => !v)}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100/60 transition-colors cursor-pointer"
-                title="Klik untuk info simulasi & cara sambung ESP32"
+                className="h-7 text-xs font-medium border-amber-300/80 bg-amber-50/60 text-amber-800 hover:bg-amber-100/60 gap-1.5 px-2"
+                title="Info Simulasi"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                <span>Simulasi Aktif</span>
-                <Info size={12} className="text-amber-600 ml-0.5" />
-              </button>
+                <span>Simulasi</span>
+                <Info size={11} className="text-amber-600" />
+              </Button>
 
               {showDemoInfo && (
-                <div className="absolute right-0 top-10 w-72 p-3.5 bg-white border border-slate-200 rounded-xl shadow-elevated z-50 animate-fade-in text-xs text-slate-600">
+                <div className="absolute right-0 top-9 w-72 p-3 bg-card border border-border rounded-lg shadow-md z-50 text-xs text-muted-foreground">
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="font-bold text-slate-900 text-[11px] uppercase tracking-wider">
+                    <span className="font-semibold text-foreground text-[11px] uppercase tracking-wider">
                       Mode Simulasi Demo
                     </span>
                     <button
                       onClick={() => setShowDemoInfo(false)}
-                      className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                      className="text-muted-foreground hover:text-foreground p-0.5"
                     >
-                      <X size={13} />
+                      <X size={12} />
                     </button>
                   </div>
-                  <p className="leading-relaxed text-slate-600">
-                    Sedang menampilkan simulasi gelombang 3-sensor. Begitu ESP32 fisik mengirim data ke <code className="text-sky-600 bg-sky-50 px-1 py-0.5 rounded font-mono">/api/readings</code>, dashboard otomatis beralih ke data asli.
+                  <p className="leading-relaxed">
+                    Sedang menampilkan data gelombang simulasi. Saat ESP32 fisik mengirim data ke MQTT atau HTTP, sistem otomatis beralih ke live.
                   </p>
                 </div>
               )}
             </div>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+            <Badge variant="outline" className="gap-1.5 px-2 py-0.5 text-xs font-medium border-emerald-300 bg-emerald-50 text-emerald-800">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
               <span>ESP32 Live</span>
-            </span>
+            </Badge>
           )}
 
           {deviceId && (
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 text-xs font-mono">
-              <Cpu size={13} className="text-slate-400" />
+            <Badge variant="secondary" className="hidden md:flex items-center gap-1.5 px-2 py-0.5 text-xs font-mono text-muted-foreground">
+              <Cpu size={12} />
               <span>{deviceId}</span>
-            </div>
+            </Badge>
           )}
 
-          <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-50/80 border border-slate-200 text-xs">
-            <span className="relative flex h-2 w-2">
-              {mqttStatus === 'connected' && (
-                <span className={cn('animate-ping absolute inline-flex h-full w-full rounded-full opacity-60', mqttDot)} />
-              )}
-              <span className={cn('relative inline-flex rounded-full h-2 w-2', mqttDot)} />
-            </span>
-            <span className={cn('font-semibold text-[11px] sm:text-xs', mqttText)}>
+          <div className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted/50 border border-border/60 text-xs">
+            <span className={cn('inline-flex rounded-full h-1.5 w-1.5', mqttDot)} />
+            <span className={cn('font-medium text-[11px]', mqttText)}>
               {mqttStatus === 'connected'
-                ? 'MQTT Terhubung'
+                ? 'EMQX Terhubung'
                 : mqttStatus === 'reconnecting'
-                ? 'Menyambungkan MQTT'
-                : mqttStatus === 'error'
-                ? 'MQTT Error'
+                ? 'Menghubungkan...'
                 : mqttStatus === 'demo'
-                ? 'HTTP + Demo'
-                : 'MQTT Offline'}
+                ? 'Demo Active'
+                : 'Offline'}
             </span>
           </div>
 
           {lastUpdated && (
-            <div className="hidden lg:flex items-center gap-1.5 text-xs text-slate-400 font-medium">
-              <Activity size={12} className="text-slate-400" />
+            <div className="hidden lg:flex items-center gap-1 text-[11px] text-muted-foreground">
+              <Activity size={11} />
               <span>{formatRelativeTime(lastUpdated)}</span>
             </div>
           )}
 
-          <div className="h-4 w-[1px] bg-slate-200 hidden sm:block" />
+          <div className="h-3.5 w-[1px] bg-border hidden sm:block" />
 
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             onClick={onSettingsClick}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 text-xs font-semibold transition-all shadow-card cursor-pointer"
-            title="Hubungkan Alat ESP32 & Atur Ukuran Tangki"
+            className="h-7 gap-1.5 text-xs font-medium border-border/80 px-2.5"
           >
-            <Settings size={14} className="text-sky-600" />
-            <span>Koneksi &amp; Atur</span>
-          </button>
+            <Settings size={13} className="text-muted-foreground" />
+            <span>Pengaturan</span>
+          </Button>
         </div>
       </div>
     </header>

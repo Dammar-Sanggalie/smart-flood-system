@@ -1,5 +1,5 @@
 // ──────────────────────────────────────────────────
-// components/AISitrepConsole.tsx — GenAI Sitrep Advisor & Operator QA
+// components/AISitrepConsole.tsx — GenAI Sitrep Advisor & Operator QA (Shadcn UI)
 // ──────────────────────────────────────────────────
 'use client';
 
@@ -15,6 +15,10 @@ import {
   Clock,
   ShieldAlert,
 } from 'lucide-react';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
 import { generateSitrep, askFloodChat } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { ForecastResponse, SensorReading, SitrepResponse } from '@/types';
@@ -60,276 +64,246 @@ export default function AISitrepConsole({ reading, forecast }: AISitrepConsolePr
     setIsGenerating(true);
     try {
       const res = await generateSitrep();
-      if (res) setSitrep(res);
+      setSitrep(res);
+    } catch (err) {
+      console.error('[AISitrepConsole] generateSitrep error:', err);
     } finally {
       setIsGenerating(false);
     }
   }, []);
 
-  // Auto-generate initial sitrep & refresh smoothly whenever alert state changes (SAFE/WARNING/DANGER)
   useEffect(() => {
-    if (!reading || isGenerating) return;
-    const statusNow = reading.calculatedStatus;
-    if (!sitrep || (lastStatusRef.current !== null && lastStatusRef.current !== statusNow)) {
-      lastStatusRef.current = statusNow;
-      handleGenerateSitrep();
-    } else if (lastStatusRef.current === null) {
-      lastStatusRef.current = statusNow;
-    }
-  }, [reading, sitrep, isGenerating, handleGenerateSitrep]);
+    handleGenerateSitrep();
+  }, [handleGenerateSitrep]);
 
-  const handleCopyBroadcast = async () => {
-    if (!sitrep?.whatsappBroadcast) return;
+  useEffect(() => {
+    if (!reading) return;
+    const currentStatus = reading.calculatedStatus;
+    if (lastStatusRef.current && lastStatusRef.current !== currentStatus) {
+      handleGenerateSitrep();
+    }
+    lastStatusRef.current = currentStatus;
+  }, [reading, handleGenerateSitrep]);
+
+  const handleCopySitrep = async () => {
+    if (!sitrep) return;
     try {
-      await navigator.clipboard.writeText(sitrep.whatsappBroadcast);
+      await navigator.clipboard.writeText(sitrep.reportText);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      // Fallback ignored in headless environments
+      // clipboard fallback
     }
   };
 
-  const handleSendQuestion = async (promptText?: string) => {
-    const q = (promptText ?? question).trim();
+  const handleAsk = async (qText?: string) => {
+    const q = (qText ?? question).trim();
     if (!q || isAsking) return;
 
-    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text: q };
+    const userMsg: ChatMessage = {
+      id: String(Date.now()),
+      role: 'user',
+      text: q,
+    };
     setMessages((prev) => [...prev, userMsg]);
-    if (!promptText) setQuestion('');
+    setQuestion('');
     setIsAsking(true);
 
     try {
       const res = await askFloodChat(q);
-      const reply: ChatMessage = {
-        id: `a-${Date.now()}`,
+      const assistantMsg: ChatMessage = {
+        id: String(Date.now() + 1),
         role: 'assistant',
-        text: res?.answer ?? 'Gagal memperoleh respons dari layanan AI backend.',
-        latencyMs: res?.generationTimeMs,
+        text: res.answer,
+        latencyMs: res.latencyMs,
       };
-      setMessages((prev) => [...prev, reply]);
+      setMessages((prev) => [...prev, assistantMsg]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: String(Date.now() + 1),
+          role: 'assistant',
+          text: 'Maaf, terjadi kesalahan saat menghubungi model AI.',
+        },
+      ]);
     } finally {
       setIsAsking(false);
     }
   };
 
+  const statusVariant =
+    sitrep?.threatLevel === 'TINGGI'
+      ? 'danger'
+      : sitrep?.threatLevel === 'SEDANG'
+      ? 'warning'
+      : 'success';
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-      {/* Left 7 cols: GenAI Situational Report (Sitrep) Advisor */}
-      <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-soft flex flex-col justify-between">
-        <div>
-          <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100 flex-wrap">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-violet-50 border border-violet-200/80 flex items-center justify-center text-violet-600">
-                <Sparkles size={16} />
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {/* Kolom Kiri: Laporan Situasi (Sitrep) BNPB */}
+      <Card className="lg:col-span-7 shadow-soft space-y-4">
+        <CardHeader className="p-5 sm:p-6 pb-3 border-b border-slate-100">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-violet-50 border border-violet-200 flex items-center justify-center text-violet-600 shadow-2xs">
+                <BrainCircuit size={20} />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 tracking-tight">
-                    GenAI Situational Report (Sitrep) Advisor
-                  </h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <CardTitle className="text-sm font-bold text-slate-900">
+                    Laporan Situasi Resmi BNPB / BPBD
+                  </CardTitle>
                   {sitrep && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-violet-50 text-violet-700 border border-violet-200">
-                      {sitrep.engineMode === 'llm-api' ? sitrep.modelName : 'BNPB Sitrep NLG'} · {sitrep.generationTimeMs.toFixed(1)} ms
-                    </span>
+                    <Badge variant={statusVariant} className="text-[11px] font-bold">
+                      ANCAMAN {sitrep.threatLevel}
+                    </Badge>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-500">
-                  Sintesis laporan darurat berstandar BNPB/BPBD otomatis berbasis telemetri & proyeksi LSTM
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Dihasilkan otomatis oleh In-Process LSTM + Algoritma Hidrologis Standar BNPB
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={handleGenerateSitrep}
                 disabled={isGenerating}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-violet-600 hover:bg-violet-700 text-white transition-colors disabled:opacity-60 cursor-pointer"
+                className="gap-1.5"
               >
-                <RefreshCw size={12} className={isGenerating ? 'animate-spin' : ''} />
-                <span>{isGenerating ? 'Menyusun…' : 'Perbarui Sitrep'}</span>
-              </button>
-              <button
-                onClick={handleCopyBroadcast}
-                disabled={!sitrep}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                {copied ? <Check size={12} /> : <Copy size={12} />}
-                <span>{copied ? 'Tersalin!' : 'Salin Broadcast Warga'}</span>
-              </button>
+                <RefreshCw size={13} className={cn(isGenerating && 'animate-spin text-sky-600')} />
+                <span>Perbarui</span>
+              </Button>
+
+              {sitrep && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleCopySitrep}
+                  className="gap-1.5"
+                >
+                  {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                  <span>{copied ? 'Tersalin' : 'Salin'}</span>
+                </Button>
+              )}
             </div>
           </div>
+        </CardHeader>
 
+        <CardContent className="p-5 sm:p-6 pt-0 space-y-4">
           {sitrep ? (
-            <div className="mt-4 space-y-4">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200">
-                  <ShieldAlert size={13} className="text-sky-600" />
-                  {sitrep.alertLevel}
-                </span>
-                <span className="text-[11px] font-mono text-slate-400">
-                  Diperbarui: {new Date(sitrep.generatedAt).toLocaleTimeString()}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                    Ringkasan Situasi Aktual
-                  </p>
-                  <p className="text-slate-700 leading-relaxed">{sitrep.summary}</p>
-                </div>
-                <div className="p-3 rounded-xl bg-violet-50/50 border border-violet-200/60">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-violet-500 mb-1">
-                    Analisis Prediktif LSTM & ETTF
-                  </p>
-                  <p className="text-slate-700 leading-relaxed">{sitrep.predictiveAnalysis}</p>
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Rekomendasi Tindakan Lapangan (SOP)
-                </p>
-                <ul className="space-y-1 text-xs text-slate-700">
-                  {sitrep.sopActions.map((act, idx) => (
-                    <li key={idx} className="flex items-start gap-2">
-                      <span className="w-4 h-4 rounded-full bg-sky-100 text-sky-700 font-mono text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                        {idx + 1}
-                      </span>
-                      <span>{act}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/70">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1">
-                  Draf Pesan Siaran Cepat Warga (WhatsApp / SMS)
-                </p>
-                <pre className="text-[11px] font-sans whitespace-pre-wrap text-slate-700 leading-relaxed">
-                  {sitrep.whatsappBroadcast}
-                </pre>
-              </div>
+            <div className="bg-slate-50/80 rounded-xl border border-slate-200/70 p-4 sm:p-5 font-mono text-xs text-slate-800 leading-relaxed whitespace-pre-wrap select-text max-h-[460px] overflow-y-auto">
+              {sitrep.reportText}
             </div>
           ) : (
-            <div className="py-12 text-center text-xs text-slate-400">
-              Menunggu data sensor untuk menyusun laporan situasi otomatis…
+            <div className="text-center py-12 text-slate-400 text-xs">
+              Menyiapkan laporan situasi hidrologis…
             </div>
           )}
-        </div>
-      </div>
 
-      {/* Right 5 cols: LSTM Analytics Summary & Tactical AI Assistant Chat */}
-      <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-soft flex flex-col justify-between">
-        <div>
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-sky-50 border border-sky-200/80 flex items-center justify-center text-sky-600">
-                <BrainCircuit size={16} />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 tracking-tight">
-                  Asisten Dialog Taktis & Metrik LSTM
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  {forecast?.modelArchitecture ?? 'LSTM(hidden=32, window=30, horizon=30)'}
-                </p>
-              </div>
+          {sitrep && (
+            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+              <span>Waktu Pembuatan: {new Date(sitrep.generatedAt).toLocaleTimeString('id-ID')} WIB</span>
+              <span className="font-semibold text-slate-600">Model: LSTM + Hidrologi Spasial</span>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Kolom Kanan: Tanya Jawab Interaktif AI Operator */}
+      <Card className="lg:col-span-5 shadow-soft space-y-4">
+        <CardHeader className="p-5 sm:p-6 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-sky-50 border border-sky-200/80 flex items-center justify-center text-sky-600">
+              <MessageSquareText size={16} />
+            </div>
+            <div>
+              <CardTitle className="text-sm font-bold text-slate-900">
+                Tanya Jawab AI Operator
+              </CardTitle>
+              <p className="text-[11px] text-muted-foreground">
+                Tanyakan skenario luapan, ETTF, atau verifikasi metrik
+              </p>
             </div>
           </div>
+        </CardHeader>
 
-          {/* Real-Time Model Inference Telemetry */}
-          {forecast && (
-            <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-              <div className="p-2 rounded-lg bg-slate-50 border border-slate-200/70">
-                <span className="text-[10px] text-slate-400 block">+8 Step</span>
-                <span className="font-mono text-xs font-bold text-slate-800">
-                  {forecast.horizon8StepCm.toFixed(1)} cm
-                </span>
-              </div>
-              <div className="p-2 rounded-lg bg-slate-50 border border-slate-200/70">
-                <span className="text-[10px] text-slate-400 block">+15 Step</span>
-                <span className="font-mono text-xs font-bold text-violet-700">
-                  {forecast.horizon15StepCm.toFixed(1)} cm
-                </span>
-              </div>
-              <div className="p-2 rounded-lg bg-slate-50 border border-slate-200/70">
-                <span className="text-[10px] text-slate-400 block">Inferensi Go</span>
-                <span className="font-mono text-xs font-bold text-emerald-700">
-                  {forecast.inferenceTimeMs.toFixed(2)} ms
-                </span>
-              </div>
-            </div>
-          )}
+        <CardContent className="p-5 sm:p-6 pt-0 space-y-4">
+          {/* Quick Prompts Chips */}
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_PROMPTS.map((qp, i) => (
+              <Button
+                key={i}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleAsk(qp)}
+                disabled={isAsking}
+                className="text-[11px] h-7 px-2.5 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200"
+              >
+                {qp}
+              </Button>
+            ))}
+          </div>
 
-          {/* Chat Feed */}
-          <div className="mt-3 h-52 overflow-y-auto space-y-2.5 pr-1">
+          {/* Chat Messages Log */}
+          <div className="bg-slate-50/70 rounded-xl border border-slate-200/70 p-3.5 space-y-3 h-[290px] overflow-y-auto">
             {messages.map((m) => (
               <div
                 key={m.id}
                 className={cn(
-                  'p-2.5 rounded-xl text-xs leading-relaxed',
+                  'flex flex-col text-xs leading-relaxed max-w-[88%] rounded-xl px-3.5 py-2.5',
                   m.role === 'user'
-                    ? 'bg-sky-600 text-white ml-8'
-                    : 'bg-slate-100 text-slate-700 mr-4 border border-slate-200/60',
+                    ? 'ml-auto bg-sky-600 text-white font-medium shadow-xs'
+                    : 'mr-auto bg-white border border-slate-200/80 text-slate-800 shadow-2xs'
                 )}
               >
-                <div className="flex items-center gap-1.5 mb-0.5 opacity-75 text-[10px] font-semibold">
-                  {m.role === 'assistant' && <MessageSquareText size={10} />}
-                  <span>{m.role === 'user' ? 'Operator' : 'SmartFlood AI'}</span>
-                  {m.latencyMs !== undefined && (
-                    <span className="ml-auto font-mono flex items-center gap-0.5">
-                      <Clock size={9} />
-                      {m.latencyMs.toFixed(1)}ms
-                    </span>
-                  )}
-                </div>
-                <p>{m.text}</p>
+                <span>{m.text}</span>
+                {m.latencyMs && (
+                  <span className="text-[9px] text-slate-400 mt-1 self-end font-mono">
+                    {m.latencyMs}ms
+                  </span>
+                )}
               </div>
             ))}
-          </div>
-        </div>
-
-        {/* Quick Prompts + Input */}
-        <div className="mt-3 pt-3 border-t border-slate-100 space-y-2.5">
-          <div className="flex flex-wrap gap-1.5">
-            {QUICK_PROMPTS.map((qp) => (
-              <button
-                key={qp}
-                onClick={() => handleSendQuestion(qp)}
-                disabled={isAsking}
-                className="px-2 py-1 rounded-md bg-slate-50 hover:bg-sky-50 text-[10px] font-medium text-slate-600 hover:text-sky-700 border border-slate-200 transition-colors cursor-pointer"
-              >
-                {qp}
-              </button>
-            ))}
+            {isAsking && (
+              <div className="mr-auto bg-white border border-slate-200 text-slate-500 rounded-xl px-3.5 py-2 text-xs flex items-center gap-1.5">
+                <Sparkles size={13} className="animate-spin text-sky-500" />
+                <span>AI sedang menganalisis hidrologi…</span>
+              </div>
+            )}
           </div>
 
+          {/* Input Box */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              handleSendQuestion();
+              handleAsk();
             }}
             className="flex items-center gap-2"
           >
-            <input
+            <Input
               type="text"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Tanyakan status ETTF, kapasitas, atau SOP…"
-              className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500"
+              placeholder="Ketik pertanyaan untuk asisten hidrologis…"
+              disabled={isAsking}
+              className="h-10 text-xs"
             />
-            <button
+            <Button
               type="submit"
               disabled={isAsking || !question.trim()}
-              className="inline-flex items-center justify-center p-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white disabled:opacity-50 cursor-pointer"
-              aria-label="Kirim pertanyaan"
+              className="h-10 px-4 gap-1.5 shrink-0"
             >
-              <Send size={14} />
-            </button>
+              <Send size={13} />
+              <span>Kirim</span>
+            </Button>
           </form>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

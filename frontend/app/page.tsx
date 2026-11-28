@@ -19,6 +19,14 @@ import {
 import { cn } from '@/lib/utils';
 import { useTankData } from '@/hooks/useTankData';
 
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Progress } from '@/components/ui/progress';
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from '@/components/ui/accordion';
+
 import DashboardHeader from '@/components/DashboardHeader';
 import MetricGrid from '@/components/MetricGrid';
 import TankVisualization from '@/components/TankVisualization';
@@ -51,149 +59,133 @@ function ExecutiveHeroStatus({
   const isStale = reading?.isStale ?? false;
   const status = reading?.calculatedStatus ?? 'UNKNOWN';
   const fillPct = reading?.fillPercentage ?? 0;
-  const waterLevel = reading ? (reading.waterLevelS1Cm || reading.waterLevelCm) : 0;
+  const s1Lvl = reading ? (reading.waterLevelS1Cm || reading.waterLevelCm) : 0;
+  const s2Lvl = reading?.waterLevelS2Cm ?? 0;
+  const s3Lvl = reading?.waterLevelS3Cm ?? 0;
 
-  const statusData = {
+  const statusConfig = {
     SAFE: {
-      title: 'Kondisi Aman — Terkendali',
-      desc: `Air di Hulu S1 (${waterLevel.toFixed(1)} cm) berada di bawah batas waspada (${config?.warnThresholdPercent ?? 60}%).`,
-      badgeBg: 'bg-emerald-50 border-emerald-200 text-emerald-800',
-      dotBg: 'bg-emerald-500',
+      title: 'Status Normal — Terkendali',
+      desc: `Ketinggian air di Hulu A (${s1Lvl.toFixed(1)} cm) di bawah ambang batas aman. Seluruh sekat beroperasi normal.`,
+      badgeText: 'AMAN',
+      badgeClass: 'border-emerald-300 text-emerald-800 bg-emerald-50/70',
+      dotClass: 'bg-emerald-500',
       icon: ShieldCheck,
-      iconColor: 'text-emerald-600',
-      gradient: 'from-emerald-500 to-teal-600',
+      iconClass: 'text-emerald-600',
     },
     WARNING: {
-      title: 'Waspada / Siaga 2 — Air Meningkat',
-      desc: `Air melampaui batas siaga (${config?.warnThresholdPercent ?? 60}%) atau mulai masuk Pelimpah S2 (${(reading?.waterLevelS2Cm ?? 0).toFixed(1)} cm).`,
-      badgeBg: 'bg-amber-50 border-amber-200 text-amber-800',
-      dotBg: 'bg-amber-500',
+      title: 'Status Waspada — Air Naik',
+      desc: `Ketinggian air melampaui batas siaga atau mulai mengisi wadah pelimpah B (${s2Lvl.toFixed(1)} cm).`,
+      badgeText: 'SIAGA',
+      badgeClass: 'border-amber-300 text-amber-800 bg-amber-50/70',
+      dotClass: 'bg-amber-500',
       icon: AlertTriangle,
-      iconColor: 'text-amber-600',
-      gradient: 'from-amber-400 to-amber-600',
+      iconClass: 'text-amber-600',
     },
     DANGER: {
-      title: 'Bahaya Siaga 1 — Evakuasi & Sirine Aktif!',
-      desc: `Air Hulu (${waterLevel.toFixed(1)} cm) atau genangan Hilir S3 (${(reading?.waterLevelS3Cm ?? 0).toFixed(1)} cm) telah melewati batas kritis!`,
-      badgeBg: 'bg-rose-50 border-rose-200 text-rose-800 animate-pulse',
-      dotBg: 'bg-rose-600',
+      title: 'Status Bahaya — Sirine & LED Aktif!',
+      desc: `Ketinggian air melewati batas kritis. Aktuator berbunyi dan berisiko meluap ke dataran sekitar!`,
+      badgeText: 'BAHAYA',
+      badgeClass: 'border-rose-400 text-rose-800 bg-rose-50 animate-pulse',
+      dotClass: 'bg-rose-500',
       icon: ShieldAlert,
-      iconColor: 'text-rose-600',
-      gradient: 'from-rose-500 to-red-700',
+      iconClass: 'text-rose-600',
     },
     INVALID: {
-      title: 'Sensor Utama Perlu Pemeriksaan',
-      desc: 'Bacaan sensor S1 di luar batas fisik atau kabel echo belum tersambung.',
-      badgeBg: 'bg-amber-50 border-amber-200 text-amber-800',
-      dotBg: 'bg-amber-500',
+      title: 'Pemeriksaan Sensor Diperlukan',
+      desc: 'Sinyal sensor ultrasonik di luar batas jangkauan atau kabel echo terlepas.',
+      badgeText: 'ERROR',
+      badgeClass: 'border-muted-foreground/30 text-muted-foreground',
+      dotClass: 'bg-muted-foreground',
       icon: HelpCircle,
-      iconColor: 'text-amber-600',
-      gradient: 'from-slate-400 to-slate-600',
+      iconClass: 'text-muted-foreground',
     },
     UNKNOWN: {
-      title: 'Menunggu Data Perangkat ESP32',
-      desc: 'Hubungkan alat ESP32 atau aktifkan Simulasi Demo pada tab Koneksi Alat.',
-      badgeBg: 'bg-slate-100 border-slate-200 text-slate-700',
-      dotBg: 'bg-slate-400',
+      title: 'Menunggu Koneksi ESP32',
+      desc: 'Hubungkan perangkat ESP32 ke WiFi atau gunakan mode simulasi demo.',
+      badgeText: 'OFFLINE',
+      badgeClass: 'text-muted-foreground',
+      dotClass: 'bg-muted-foreground',
       icon: HelpCircle,
-      iconColor: 'text-slate-500',
-      gradient: 'from-slate-400 to-slate-600',
+      iconClass: 'text-muted-foreground',
     },
   };
 
-  const current =
-    isStale
-      ? {
-          title: 'Koneksi Alat Terhenti (Watchdog)',
-          desc: 'Belum ada paket data baru diterima dalam batas waktu timeout.',
-          badgeBg: 'bg-amber-50 border-amber-200 text-amber-800',
-          dotBg: 'bg-amber-500',
-          icon: AlertTriangle,
-          iconColor: 'text-amber-600',
-          gradient: 'from-amber-400 to-amber-600',
-        }
-      : statusData[status] ?? statusData.UNKNOWN;
+  const current = isStale
+    ? {
+        title: 'Koneksi Alat Terputus',
+        desc: 'Belum ada paket data baru dalam batas waktu timeout MQTT/HTTP.',
+        badgeText: 'TIMEOUT',
+        badgeClass: 'border-amber-300 text-amber-800 bg-amber-50',
+        dotClass: 'bg-amber-500',
+        icon: AlertTriangle,
+        iconClass: 'text-amber-600',
+      }
+    : statusConfig[status] ?? statusConfig.UNKNOWN;
 
   const StatusIcon = current.icon;
-  const sp = forecast?.spatial;
 
   return (
-    <div className="relative bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-soft overflow-hidden space-y-4">
-      <div className="absolute -right-16 -top-16 w-64 h-64 bg-sky-100/40 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
-        <div className="flex items-start gap-4 min-w-0">
-          <div className={cn('w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-sm border', current.badgeBg)}>
-            <StatusIcon size={24} className={current.iconColor} />
-          </div>
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap mb-1">
-              <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono tracking-wide border', current.badgeBg)}>
-                <span className={cn('w-2 h-2 rounded-full', current.dotBg)} />
-                {isStale ? 'TERPUTUS' : isInvalid ? 'ERROR' : status === 'SAFE' ? 'AMAN' : status === 'WARNING' ? 'SIAGA' : 'BAHAYA'}
-              </span>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-                {current.title}
-              </h2>
+    <Card className="border-border/70 shadow-xs">
+      <CardContent className="p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="p-2.5 rounded-lg bg-muted/60 border border-border/50 shrink-0 mt-0.5">
+              <StatusIcon size={20} className={current.iconClass} />
             </div>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl">
-              {current.desc}
-            </p>
-            {mode === 'demo' && (
-              <button
-                onClick={onOpenHardwareTab}
-                className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:text-sky-900 underline underline-offset-2 cursor-pointer"
-              >
-                <Cpu size={13} />
-                <span>Punya alat ESP32 fisik? Klik di sini untuk menyambungkannya →</span>
-              </button>
-            )}
+
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className={cn('inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold font-mono border', current.badgeClass)}>
+                  <span className={cn('w-1.5 h-1.5 rounded-full', current.dotClass)} />
+                  {current.badgeText}
+                </span>
+                <h2 className="text-base font-semibold tracking-tight text-foreground">
+                  {current.title}
+                </h2>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed max-w-2xl">
+                {current.desc}
+              </p>
+            </div>
           </div>
+
+          {/* Minimal Chamber Status Chips */}
+          {reading && !isInvalid && !isStale && (
+            <div className="flex items-center gap-2.5 flex-wrap shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-border/40">
+              <div className="px-2.5 py-1.5 rounded-md bg-muted/40 border border-border/50 text-right min-w-[80px]">
+                <span className="text-[10px] font-medium text-muted-foreground block">Wadah A (Hulu)</span>
+                <span className="font-mono text-sm font-bold text-foreground tabular-nums">
+                  {s1Lvl.toFixed(1)} <span className="text-[10px] font-normal text-muted-foreground">cm</span>
+                </span>
+              </div>
+              <div className="px-2.5 py-1.5 rounded-md bg-muted/40 border border-border/50 text-right min-w-[80px]">
+                <span className="text-[10px] font-medium text-muted-foreground block">Wadah B (Pelimpah)</span>
+                <span className="font-mono text-sm font-bold text-foreground tabular-nums">
+                  {s2Lvl.toFixed(1)} <span className="text-[10px] font-normal text-muted-foreground">cm</span>
+                </span>
+              </div>
+              <div className="px-2.5 py-1.5 rounded-md bg-muted/40 border border-border/50 text-right min-w-[80px]">
+                <span className="text-[10px] font-medium text-muted-foreground block">Wadah C (Hilir)</span>
+                <span className="font-mono text-sm font-bold text-foreground tabular-nums">
+                  {s3Lvl.toFixed(1)} <span className="text-[10px] font-normal text-muted-foreground">cm</span>
+                </span>
+              </div>
+            </div>
+          )}
         </div>
 
         {reading && !isInvalid && !isStale && (
-          <div className="flex items-center gap-5 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-slate-100">
-            <div className="text-right">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                Hulu S1
-              </span>
-              <span className="font-mono text-2xl sm:text-3xl font-extrabold text-slate-900">
-                {waterLevel.toFixed(1)}{' '}
-                <span className="text-xs font-bold text-slate-400 font-sans">cm</span>
-              </span>
+          <div className="pt-3 border-t border-border/40 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-muted-foreground font-mono">
+              <span>Tampungan Hulu A</span>
+              <span className="font-semibold text-foreground">{fillPct.toFixed(1)}% Kapasitas</span>
             </div>
-
-            <div className="w-[1px] h-10 bg-slate-200 hidden sm:block" />
-
-            <div className="text-right min-w-[90px]">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                Kecepatan Datar
-              </span>
-              <span className="font-mono text-2xl sm:text-3xl font-extrabold text-sky-600">
-                {(sp?.waveVelocityCmPerSec ?? 0).toFixed(1)}
-                <span className="text-xs font-bold text-slate-400 font-sans ml-1">cm/s</span>
-              </span>
-            </div>
+            <Progress value={Math.min(Math.max(fillPct, 0), 100)} className="h-1.5 bg-muted" />
           </div>
         )}
-      </div>
-
-      {reading && !isInvalid && !isStale && (
-        <div className="pt-3 border-t border-slate-100/80">
-          <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 mb-1.5">
-            <span>Kapasitas Tangki Utama (S1)</span>
-            <span className="font-bold text-slate-700">{fillPct.toFixed(1)}% Terisi</span>
-          </div>
-          <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden p-[1px]">
-            <div
-              className={cn('h-full rounded-full transition-all duration-700 bg-gradient-to-r', current.gradient)}
-              style={{ width: `${Math.min(Math.max(fillPct, 0), 100)}%` }}
-            />
-          </div>
-        </div>
-      )}
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -206,55 +198,52 @@ function ViewModeTabs({
 }) {
   const tabs: { id: ViewMode; label: string; icon: React.ElementType }[] = [
     { id: 'overview', label: 'Ringkasan Live', icon: Activity },
-    { id: 'ai', label: 'Laporan BNPB & Tanya AI', icon: BrainCircuit },
-    { id: 'hardware', label: 'Koneksi Alat ESP32 & Kalibrasi', icon: Wrench },
+    { id: 'ai', label: 'Laporan BNPB & AI', icon: BrainCircuit },
+    { id: 'hardware', label: 'Koneksi Alat & Kalibrasi', icon: Wrench },
   ];
 
   return (
-    <div className="flex items-center gap-1.5 p-1 bg-slate-200/70 rounded-xl overflow-x-auto w-full sm:w-auto self-start shadow-inner">
-      {tabs.map((t) => {
-        const Icon = t.icon;
-        const isActive = activeTab === t.id;
-        return (
-          <button
-            key={t.id}
-            onClick={() => onSelectTab(t.id)}
-            className={cn(
-              'flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold tracking-tight transition-all duration-150 whitespace-nowrap cursor-pointer',
-              isActive
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/40',
-            )}
-          >
-            <Icon size={14} className={isActive ? 'text-sky-600' : 'text-slate-400'} />
-            <span>{t.label}</span>
-          </button>
-        );
-      })}
-    </div>
+    <Tabs value={activeTab} onValueChange={(val) => onSelectTab(val as ViewMode)}>
+      <TabsList className="h-9 p-1 bg-muted/70 rounded-lg border border-border/50">
+        {tabs.map((t) => {
+          const Icon = t.icon;
+          return (
+            <TabsTrigger
+              key={t.id}
+              value={t.id}
+              className="flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs transition-all"
+            >
+              <Icon size={13} className="shrink-0 text-muted-foreground" />
+              <span>{t.label}</span>
+            </TabsTrigger>
+          );
+        })}
+      </TabsList>
+    </Tabs>
   );
 }
 
 function WaitingBanner({ onOpenHardware }: { onOpenHardware: () => void }) {
   return (
-    <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 sm:p-10 text-center shadow-soft space-y-3">
-      <div className="w-12 h-12 mx-auto rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center">
-        <Droplets size={24} className="text-sky-600" />
+    <Card className="border-dashed border-border/80 p-8 sm:p-10 text-center space-y-3 shadow-none">
+      <div className="w-10 h-10 mx-auto rounded-lg bg-muted text-muted-foreground flex items-center justify-center border border-border/50">
+        <Droplets size={20} className="text-primary" />
       </div>
-      <h3 className="text-slate-900 font-bold text-base">
-        Menunggu Data Pertama dari ESP32
+      <h3 className="text-foreground font-semibold text-sm sm:text-base">
+        Menunggu Transmisi Data ESP32
       </h3>
-      <p className="text-slate-500 text-xs sm:text-sm max-w-md mx-auto leading-relaxed">
-        Colokkan catu daya ESP32 di jaringan Wi-Fi yang sama, atau buka menu koneksi untuk menyalin URL endpoint dan menyalakan Simulasi Demo.
+      <p className="text-muted-foreground text-xs max-w-md mx-auto leading-relaxed">
+        Sambungkan daya ESP32 ke Wi-Fi atau buka menu pengaturan untuk melihat skema pinout dan mengaktifkan simulasi.
       </p>
-      <button
+      <Button
         onClick={onOpenHardware}
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+        size="sm"
+        className="gap-2 text-xs"
       >
         <Cpu size={14} />
         <span>Buka Panduan Koneksi ESP32</span>
-      </button>
-    </div>
+      </Button>
+    </Card>
   );
 }
 
@@ -292,7 +281,7 @@ export default function DashboardPage() {
 
   if (isLoading && !reading && !config) {
     return (
-      <div className="min-h-screen bg-[#f8fafc]">
+      <div className="min-h-screen bg-background">
         <LoadingState message="Menghubungkan ke server SmartFlood…" />
       </div>
     );
@@ -300,7 +289,7 @@ export default function DashboardPage() {
 
   if (error && !reading && !config) {
     return (
-      <div className="min-h-screen bg-[#f8fafc]">
+      <div className="min-h-screen bg-background">
         <ErrorState
           message={error}
           onRetry={handleRetry}
@@ -314,7 +303,7 @@ export default function DashboardPage() {
   const lastMessageAt = status?.lastMessageAt ?? reading?.receivedAt ?? null;
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] flex flex-col antialiased">
+    <div className="min-h-screen bg-background flex flex-col antialiased">
       <DashboardHeader
         deviceId={reading?.deviceId ?? status?.lastReading?.deviceId}
         mqttStatus={mqttStatus}
@@ -326,18 +315,33 @@ export default function DashboardPage() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-8 space-y-6">
         {error && (
-          <div className="bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl px-4 py-3 flex items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-center gap-2">
-              <AlertCircle size={16} className="text-rose-600 shrink-0" />
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle className="font-bold">Gangguan Komunikasi Data</AlertTitle>
+            <AlertDescription className="flex items-center justify-between">
               <span>{error}</span>
-            </div>
-            <button
-              onClick={handleRetry}
-              className="text-rose-700 hover:text-rose-900 font-bold underline underline-offset-2 shrink-0 cursor-pointer"
-            >
-              Muat Ulang
-            </button>
-          </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRetry}
+                className="h-7 text-xs font-semibold ml-4"
+              >
+                Muat Ulang
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {reading?.overallStatus === 'danger' && (
+          <Alert variant="destructive" className="border-rose-500 bg-rose-50 dark:bg-rose-950/40">
+            <AlertTriangle className="h-4 w-4 text-rose-600 animate-pulse" />
+            <AlertTitle className="text-rose-900 dark:text-rose-200 font-bold tracking-tight">
+              PERINGATAN DINI BANJIR AKTIF — STATUS BAHAYA
+            </AlertTitle>
+            <AlertDescription className="text-rose-800 dark:text-rose-300 text-xs">
+              Ketinggian air pada salah satu wadah terdeteksi kritis dan melewati ambang batas aman. Aktuator sirine/buzzer berbunyi dan LED merah menyala. Segera periksa tanggul dan amankan area dataran sekitar.
+            </AlertDescription>
+          </Alert>
         )}
 
         {/* Executive Hero Status */}
@@ -387,6 +391,58 @@ export default function DashboardPage() {
           <div className="space-y-6 animate-fade-in">
             <AISitrepConsole reading={reading} forecast={forecast} />
             <SpatialRunoutPanel reading={reading} forecast={forecast} config={config} />
+
+            <Card className="border-border">
+              <CardContent className="p-6">
+                <h4 className="text-sm font-bold text-foreground mb-1">
+                  Panduan Mitigasi &amp; Informasi Teknis Sistem
+                </h4>
+                <p className="text-xs text-muted-foreground mb-4">
+                  Klik untuk melihat rincian SOP kebencanaan, hidraulika luapan, dan arsitektur sensor.
+                </p>
+
+                <Accordion type="single" collapsible className="w-full">
+                  <AccordionItem value="sop-bnpb">
+                    <AccordionTrigger className="text-xs font-semibold">
+                      SOP Evakuasi Dini &amp; Tanggap Darurat BNPB
+                    </AccordionTrigger>
+                    <AccordionContent className="text-xs text-muted-foreground space-y-2">
+                      <p>• <strong>Status AMAN (Hijau):</strong> Pemantauan rutin berkala, saluran drainase tetap dijaga bebas sedimen.</p>
+                      <p>• <strong>Status SIAGA (Kuning):</strong> Siapkan tas siaga bencana (surat berharga, obat-obatan, senter). Koordinasi dengan satgas lingkungan.</p>
+                      <p>• <strong>Status BAHAYA (Merah):</strong> Sirine aktif, matikan MCB instalasi listrik, segera evakuasi ke titik kumpul dataran tinggi (Ring 1 & Ring 2).</p>
+                    </AccordionContent>
+                  </AccordionItem>
+
+                  <AccordionItem value="kalibrasi-dataran">
+                    <AccordionTrigger className="text-xs font-semibold">
+                      Logika Kalibrasi Ketinggian Dataran &amp; Jarak Sensor
+                    </AccordionTrigger>
+                    <AccordionContent className="text-xs text-muted-foreground space-y-2">
+                      <p>
+                        Sensor ultrasonik HC-SR04 dipasang di bibir atas akuarium menghadap permukaan air. Jarak baca sensor (misal 10 cm) mengindikasikan sisa ruang kosong. Semakin kecil angkanya, air semakin naik menuju bibir dataran.
+                      </p>
+                      <p>
+                        Ketika air mencapai jarak 0 cm dari bibir dataran, air mulai meluap ke daratan dengan laju debit Q = A x v (kecepatan Manning) dan membentuk radius sebaran luapan air R.
+                      </p>
+                    </AccordionContent>
+                  </AccordionItem>
+
+                  <AccordionItem value="mqtt-emqx">
+                    <AccordionTrigger className="text-xs font-semibold">
+                      Konektivitas MQTT Broker EMQX &amp; Non-Blocking TDMA
+                    </AccordionTrigger>
+                    <AccordionContent className="text-xs text-muted-foreground space-y-2">
+                      <p>
+                        ESP32 membaca 3 sensor secara bergantian (Sensor A → B → C) dengan interval 60ms non-blocking tanpa perintah <code>delay()</code>, memastikan LCD dan aktuator LED merespons seketika (&lt;200ms) saat air naik.
+                      </p>
+                      <p>
+                        Data dipancarkan via protokol MQTT ke broker publik <code>broker.emqx.io:1883</code> pada topik <code>ti2024i/kelompok3/smartflood/data</code> dengan format JSON.
+                      </p>
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              </CardContent>
+            </Card>
           </div>
         )}
 
