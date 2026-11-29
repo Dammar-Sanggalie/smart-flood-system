@@ -332,7 +332,7 @@ export default function DashboardPage() {
           </Alert>
         )}
 
-        {reading?.overallStatus === 'danger' && (
+        {reading?.calculatedStatus === 'DANGER' && (
           <Alert variant="destructive" className="border-rose-500 bg-rose-50 dark:bg-rose-950/40">
             <AlertTriangle className="h-4 w-4 text-rose-600 animate-pulse" />
             <AlertTitle className="text-rose-900 dark:text-rose-200 font-bold tracking-tight">

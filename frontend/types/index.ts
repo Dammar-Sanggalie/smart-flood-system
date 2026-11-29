@@ -86,11 +86,13 @@ export interface ForecastResponse {
 export interface SitrepResponse {
   title: string;
   alertLevel: string;
+  threatLevel?: string;
   summary: string;
   predictiveAnalysis: string;
   sopActions: string[];
   whatsappBroadcast: string;
   fullMarkdown: string;
+  reportText?: string;
   engineMode: 'llm-api' | 'rule-grounded-nlp';
   modelName: string;
   generationTimeMs: number;
