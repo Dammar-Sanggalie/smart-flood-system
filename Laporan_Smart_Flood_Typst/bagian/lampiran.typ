@@ -10,39 +10,62 @@
   it,
 )
 
-#heading(level: 2, numbering: none)[Lampiran A: Pembacaan 3-Sensor TDMA & Evaluasi Multi-Zona (esp32/smart_flood_esp32.ino)]
+#heading(level: 2, numbering: none)[Lampiran A: Pembacaan TDMA Anti-Stuck & Multi-Wadah (esp32/smart_flood_esp32.ino & mqtt.ino)]
 
 ```cpp
-// Pin Array 3-Sensor: S1 (Hulu), S2 (Pelimpah), S3 (Dataran Hilir)
-const int TRIG_PINS[3] = {5, 19, 16};
-const int ECHO_PINS[3] = {18, 23, 17};
-const unsigned long TDMA_SENSOR_INTERVAL = 120; // 1 sensor per 120ms = bebas crosstalk
+// Pemetaan Pin Array 3-Sensor: S1 (Hulu/A), S2 (Pelimpah/B), S3 (Dataran Hilir/C)
+const int TRIG_1 = 5;  const int ECHO_1 = 18;
+const int TRIG_2 = 19; const int ECHO_2 = 23;
+const int TRIG_3 = 16; const int ECHO_3 = 17;
 
-bool readSensorChannel(int ch) {
-  digitalWrite(TRIG_PINS[ch], LOW);  delayMicroseconds(3);
-  digitalWrite(TRIG_PINS[ch], HIGH); delayMicroseconds(10);
-  digitalWrite(TRIG_PINS[ch], LOW);
-  unsigned long duration = pulseIn(ECHO_PINS[ch], HIGH, 25000UL);
-  if (duration == 0) return false;
-  float dist = duration / 58.0;
-  if (dist > 400.0) return false;
-  distanceCm[ch] = dist;
-  waterLevelCm[ch] = (dist <= 2.0) ? TINGGI_REFERENSI_CM[ch]
-                                   : constrain(TINGGI_REFERENSI_CM[ch] - dist, 0.0, TINGGI_REFERENSI_CM[ch]);
-  return true;
+// Baca 1 saluran HC-SR04 dengan pemulihan pin ECHO yang macet HIGH & clamp zona buta
+float readSingleUltrasonic(int trigPin, int echoPin) {
+  if (digitalRead(echoPin) == HIGH) {
+    pinMode(echoPin, OUTPUT);
+    digitalWrite(echoPin, LOW);
+    delayMicroseconds(10);
+    pinMode(echoPin, INPUT);
+  }
+  digitalWrite(trigPin, LOW);  delayMicroseconds(3);
+  digitalWrite(trigPin, HIGH); delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+
+  unsigned long duration = pulseIn(echoPin, HIGH, 30000UL);
+  if (duration == 0) return -1.0;
+  float d = duration / 58.0;
+  if (d > 400.0) return -1.0;
+  if (d < 2.0) d = 2.0; // Clamp zona buta (< 2 cm tetap puncak penuh)
+  return d;
 }
 
-WaterStatus determineMultiZoneStatus() {
-  if (!sensorValid[0]) return SENSOR_ERROR_STATE;
-  if ((sensorValid[2] && waterLevelCm[2] >= 5.0) || waterLevelCm[0] >= 80.0) return DANGER_STATE;
-  if ((sensorValid[1] && waterLevelCm[1] >= 3.0) || waterLevelCm[0] >= 50.0) return WARNING_STATE;
-  return SAFE_STATE;
+// Evaluasi Status 3-Wadah Independen & LED Merah Mandiri (smart_flood_esp32_mqtt.ino)
+void updateActuators() {
+  digitalWrite(LED_MERAH_1, (statusA == DANGER_STATE) ? HIGH : LOW);
+  digitalWrite(LED_MERAH_2, (statusB == DANGER_STATE) ? HIGH : LOW);
+  digitalWrite(LED_MERAH_3, (statusC == DANGER_STATE) ? HIGH : LOW);
+  if (statusA == DANGER_STATE || statusB == DANGER_STATE || statusC == DANGER_STATE) {
+    tone(BUZZER_PIN, 1000);
+  } else {
+    noTone(BUZZER_PIN);
+  }
+  digitalWrite(LED_KUNING, (globalStatus == WARNING_STATE) ? HIGH : LOW);
+  digitalWrite(LED_HIJAU,  (globalStatus == SAFE_STATE)    ? HIGH : LOW);
 }
 ```
 
-#heading(level: 2, numbering: none)[Lampiran B: Kalkulasi Hidraulika Luapan Datar & Runout (backend/internal/calculation/hydraulic.go)]
+#heading(level: 2, numbering: none)[Lampiran B: Dual-Schema Payload & Kalkulasi Manning (backend/internal/)]
 
 ```go
+// Dual-schema resolution di backend/internal/service/service.go
+// Mendukung baik sensor1Cm..sensor3Cm + activeSensor maupun distanceS1Cm..distanceS3Cm
+func firstFloatPtr(ptrs ...*float64) *float64 {
+	for _, p := range ptrs {
+		if p != nil { return p }
+	}
+	return nil
+}
+
+// Perhitungan Pelimpah Ambang Lebar & Kecepatan Aliran Datar Manning (calculation/hydraulic.go)
 func BroadCrestedWeirUnitDischarge(excessHeadCm float64) float64 {
 	if excessHeadCm <= 0 || math.IsNaN(excessHeadCm) || math.IsInf(excessHeadCm, 0) {
 		return 0

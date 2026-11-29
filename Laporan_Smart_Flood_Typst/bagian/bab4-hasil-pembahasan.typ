@@ -5,31 +5,31 @@
 
 == Realisasi Perangkat Keras & Validasi Rancangan 3-Sensor
 
-Dasar perakitan perangkat keras telah dibuktikan secara fisik menggunakan papan ESP32 DevKit-C V4, sensor HC-SR04, modul LCD 16×2 I2C, lima unit LED indikator, serta buzzer piezoelektrik pada _breadboard_ ($400$ titik) di atas wadah uji referensi (@gbr-hardware-fisik). Arsitektur perluasan 3-sensor pada `esp32/smart_flood_esp32.ino` mempertahankan pin dasar `S1` (`GPIO 5/18`) dan menambahkan `S2` (`GPIO 19/23`) serta `S3` (`GPIO 16/17`) melalui jadwal round-robin TDMA `120 ms` tanpa konflik bus I2C ataupun pin *boot*.
+Dasar perakitan perangkat keras telah diuji secara fisik oleh tim menggunakan papan ESP32 DevKit-C V4, sensor ultrasonik HC-SR04, modul LCD 16×2 I2C, lima LED indikator, serta buzzer piezoelektrik di atas wadah uji fisik di meja praktikum (@gbr-hardware-fisik). Arsitektur perluasan 3-sensor mempertahankan pin dasar `S1/A` (`GPIO 5/18`) dan menambahkan `S2/B` (`GPIO 19/23`) serta `S3/C` (`GPIO 16/17`) melalui penjadwalan *round-robin* TDMA `60–150 ms` tanpa konflik bus I2C ataupun pin *boot*, serta dilengkapi mekanisme pemulihan pin `ECHO` yang terkunci logika `HIGH` dan *clamping* zona buta (`< 2,0 cm`).
 
 #figure(
-  image(fig-hardware, width: 74%),
-  caption: [Realisasi awal perangkat keras fisik ESP32 + 1 sensor di meja uji yang dikembangkan menjadi array 3-sensor],
+  image(fig-hardware, width: 76%),
+  caption: [Dokumentasi realisasi fisik purwarupa ESP32 + LCD 16×2 I2C + wadah uji oleh tim peneliti],
 ) <gbr-hardware-fisik>
 
 == Matriks Pengujian Mesin Status Multi-Zona (FSM)
 
-Matriks respons aktuator pada perangkat keras ESP32 3-sensor dievaluasi terhadap kondisi lintas zona (`S1` Hulu, `S2` Pelimpah, dan `S3` Dataran Hilir), menghasilkan pemetaan status keselamatan terpadu pada @tbl-fsm. Keberadaan sensor `S3` memastikan alarm darurat tetap menyala walaupun permukaan di hulu mulai berangsur turun sementara air genangan masih merendam dataran hilir.
+Matriks respons aktuator pada perangkat keras ESP32 3-sensor dirancang agar selaras dengan preset kalibrasi dashboard (*Maket Meja 30 cm* maupun *Rig Lab 100 cm*), sebagaimana dirangkum pada @tbl-fsm. Evaluasi status menerapkan prinsip *worst-case* lintas zona sehingga apabila permukaan di sektor hilir (`S3/C`) sudah tergenang atau jarak udara di salah satu wadah memendek di bawah batas bahaya, sirine buzzer $1000$ Hz dan LED Merah segera menyala.
 
 #figure(
   {
-    set text(size: 9.5pt)
+    set text(size: 9.2pt)
     set table(inset: 4.5pt)
     tabel(
-      (0.9fr, 1.35fr, 1fr, 1.15fr, 0.85fr),
-      ("Status", "Syarat Ketinggian Multi-Zona", "Indikator LED", "Tampilan LCD 16×2", "Buzzer"),
-      [SAFE (Aman)], [$h_1 < 50$ cm, $h_2 < 3$ cm, $h_3 < 5$ cm], [Hijau: AKTIF], [`1:XX 2:0 3:0 cm` (`AMAN`)], [Mati (_silent_)],
-      [WARNING (Siaga)], [$50 <= h_1 < 80$ cm atau $h_2 >= 3$ cm], [Kuning: AKTIF], [Rotasi tinggi S1/S2/S3 (`SIAGA`)], [Mati (_silent_)],
-      [DANGER (Bahaya)], [$h_1 >= 80$ cm atau $h_3 >= 5$ cm], [3 LED Merah lari ($100$ ms)], [Strobo blok `BAHAYA!` berkedip], [Konstan $1000$ Hz],
-      [SENSOR ERROR], [Gema `S1` hilang / timeout], [3 LED Merah diam], [`ERR SENSOR S1!`], [Mati (_silent_)],
+      (0.85fr, 1.45fr, 1.0fr, 1.15fr, 0.8fr),
+      ("Status", "Kondisi Multi-Zona (Maket 30 cm / Lab 100 cm)", "Indikator LED", "Tampilan LCD 16×2", "Buzzer"),
+      [SAFE (Aman)], [Jarak semua sensor `> 20 cm` (`> 15 cm` MQTT) / $h_1 < 50$ cm], [Hijau: AKTIF], [`A:.. B:.. C:..` (`AMAN`)], [Mati (_silent_)],
+      [WARNING (Siaga)], [Jarak terdekat `15–20 cm` (`10–15 cm` MQTT) atau `S2` basah], [Kuning: AKTIF], [Info sensor terdekat (`SIAGA`)], [Mati (_silent_)],
+      [DANGER (Bahaya)], [Jarak `<= 15 cm` (`<= 10 cm` MQTT) atau `S3` tergenang], [LED Merah A/B/C / Strobo `100 ms`], [`BAHAYA!` berkedip], [Konstan $1000$ Hz],
+      [ERROR / TIMEOUT], [Gema seluruh kanal hilang (`pulseIn == 0`) pada mode HTTP], [3 LED Merah diam], [`ERR SENSOR!`], [Mati (_silent_)],
     )
   },
-  caption: [Matriks keputusan status bahaya multi-zona pada firmware 3-sensor TDMA],
+  caption: [Matriks keputusan status bahaya multi-zona pada firmware ESP32 HTTP & MQTT],
   kind: table,
 ) <tbl-fsm>
 
@@ -60,47 +60,85 @@ Model jaringan saraf LSTM (`hidden=32, window=30, horizon=30`) yang dilatih deng
   caption: [Evaluasi prediksi multi-horizon LSTM dengan interval kepercayaan 95% pada set uji],
 ) <gbr-lstm-eval>
 
-Dalam integrasi hidraulika 3-sensor pada `backend/internal/calculation/hydraulic.go`, saat simulasi limpasan melewati ambang bibir tanggul ($H_"excess" = 5,0$ cm, lebar bidang datar $50$ cm, $S_0 = 0,008$, $n = 0,025$), persamaan pelimpah ambang lebar dan hukum Manning menghasilkan debit pelimpasan $q = 0,01905$ m²/s dengan ketebalan aliran datar kesetimbangan $y_"eq" approx 4,32$ cm serta kecepatan rambat luapan datar $v_"manning" approx 44,1$ cm/dtk ($0,44$ m/dtk). Ketika sensor `S2` mulai basah akibat gelombang yang terdeteksi berjeda $4$ detik dari pelimpasan `S1` (jarak $L_(12) = 40$ cm), fungsi `EstimateObservedCelerity()` mengukur celeritas empiris sebesar $10,0$ cm/dtk dan memfusikannya dengan estimasi Manning secara adaptif guna membatasi prediksi jarak jangkauan genangan (*runout extent*) sesuai kapasitas volume tersedia.
+Dalam integrasi hidraulika 3-sensor pada `backend/internal/calculation/hydraulic.go`, saat simulasi limpasan melewati ambang bibir tanggul ($H_"excess" = 5,0$ cm, lebar bidang datar $50$ cm, $S_0 = 0,008$, $n = 0,025$), persamaan pelimpah ambang lebar dan hukum Manning menghasilkan debit pelimpasan $q = 0,01905$ m²/s dengan ketebalan aliran datar kesetimbangan $y_"eq" approx 4,32$ cm serta kecepatan rambat luapan datar $v_"manning" approx 44,1$ cm/dtk ($0,44$ m/dtk). Ketika sensor `S2` mulai basah akibat gelombang yang terdeteksi berjeda $4$ detik dari pelimpasan `S1` (jarak $L_(12) = 40$ cm), fungsi `EstimateObservedCelerity()` mengukur celeritas empiris sebesar $10,0$ cm/dtk dan memfusikannya dengan estimasi Manning guna membatasi prediksi jarak jangkauan genangan (*runout extent*).
 
 == Hasil Pengujian Otomatis Backend Go, Benchmark, dan Build Frontend
 
-Seluruh pengujian paket kalkulasi air & hidraulika, modul kecerdasan buatan AI spasio-temporal (`LSTM + Manning + Sitrep`), *benchmark* latensi inferensi, serta kompilasi produksi antarmuka web Next.js 14 dilaksanakan setelah integrasi fitur 3-sensor selesai. Hasil nyata seluruh pengujian dirangkum pada @tbl-hasil-uji-sistem.
+Seluruh pengujian paket kalkulasi air & hidraulika, layanan ingesti multi-sensor dual-schema (`distanceS1-3Cm` & `sensor1-3Cm` + `activeSensor`), modul AI spasio-temporal (`LSTM + Manning + Sitrep`), *benchmark* latensi inferensi, serta kompilasi produksi antarmuka web Next.js 14 telah dieksekusi langsung pasca-integrasi akhir. Hasil nyata seluruh pengujian dirangkum pada @tbl-hasil-uji-sistem.
 
 #figure(
   {
-    set text(size: 9.5pt)
+    set text(size: 9.3pt)
     set table(inset: 4.5pt)
     tabel(
       (1.15fr, 1.85fr, 1.2fr),
-      ("Komponen / Paket Uji", "Skenario / Perintah Uji", "Hasil Pengujian Nyata"),
-      [Kalkulasi Air & Hidraulika Go (`calculation`)], [`go test ./internal/calculation/... -v` ($13$ uji: 10 kalkulasi dasar + 3 uji pelimpah, Manning & default)], [*13/13 PASS* (waktu eksekusi $0,107$ s)],
-      [Layanan AI & Spasial Go (`ai`)], [`go test ./internal/ai/... -v` \ (`TestLSTMModelLoadAndPredict`, \ `TestSitrepAndChatGrounded`, \ `TestSpatialWavefrontAndRunout`)], [*3/3 PASS* (validasi LSTM CI, celeritas `S1→S2`, runout, Sitrep & QA)],
-      [Benchmark Inferensi LSTM + Spasial Go], [`go test -bench=BenchmarkLSTMInference` \ ($9.265$ iterasi pada prosesor Apple M1)], [*0,127 ms/op* ($127.203$ ns/op), 7.800× lebih cepat dari batas $1$ s],
-      [Kompilasi Frontend Next.js 14], [`npm run build` (TypeScript strict check + Tailwind + React Three Fiber 3-Zona)], [*Compiled & Linted OK* (route `/` = $137$ kB, JS = $225$ kB)],
+      ("Komponen / Paket Uji", "Skenario / Cakupan Perintah Uji", "Hasil Pengujian Nyata"),
+      [Kalkulasi & Hidraulika Go (`calculation`)], [`go test -count=1 ./internal/calculation/...` ($13$ uji: 10 kalkulasi tangki + 3 uji pelimpah, Manning & normalisasi)], [*13/13 PASS* ($0,411$ s)],
+      [Layanan AI & Spasial Go (`ai`)], [`go test -count=1 ./internal/ai/...` (uji LSTM 95% CI, celeritas `S1→S2`, runout, Sitrep & chat)], [*3/3 PASS* ($0,235$ s)],
+      [Ingesti Multi-Sensor (`service`)], [`go test -count=1 ./internal/service/...` (uji ingesti 3-sensor, invalid, skema `activeSensor` 30 cm, & parsial S2)], [*1/1 PASS* ($0,457$ s, 5 skenario)],
+      [Benchmark Inferensi LSTM + Spasial Go], [`go test -bench=BenchmarkLSTMInference -benchtime=2s ./internal/ai` ($13.257$ iterasi pada prosesor Apple M1)], [*0,177 ms/op* ($177.082$ ns/op), sangat responsif untuk siklus 0,3–2 dtk],
+      [Kompilasi Frontend Next.js 14], [`npm run build` (TypeScript strict check, komponen *shadcn/ui*, Recharts & React Three Fiber 3-Ruang)], [*Compiled & Linted OK* (route `/` = $150$ kB, First Load JS = $249$ kB)],
     )
   },
-  caption: [Hasil pengujian unit otomatis, benchmark AI in-process, dan produksi build frontend setelah integrasi 3-sensor],
+  caption: [Hasil pengujian unit otomatis terintegrasi, benchmark AI in-process, dan produksi build frontend terbaru],
   kind: table,
 ) <tbl-hasil-uji-sistem>
 
-Penambahan kalkulasi propagasi gelombang 3-sensor, korelasi silang celeritas, dan proyeksi runout per langkah hanya menambah beban inferensi sekitar $3$ mikrodetik dibandingkan LSTM tunggal ($0,124$ ms menjadi $0,127$ ms per siklus), sehingga sangat responsif untuk pembaruan SSE tiap $2$ detik.
+== Implementasi Antarmuka Web Dashboard Modern (shadcn/ui & Digital Twin 3-Ruang)
 
-== Integrasi Antarmuka Web Dashboard 3-Sensor Terpadu
+Antarmuka dashboard `http://localhost:3000` kini dirombak memakai sistem desain *shadcn/ui* bertipografi *Poppins* yang terbagi ke dalam tiga tab ringkas agar operator cepat mengambil keputusan:
+1. *Tab Ringkasan & Digital Twin 3D 3-Ruang (`TankScene.tsx`)*: Menampilkan *Executive Hero Status Banner*, kartu metrik 3 sensor dengan penanda pemicu aktif (`activeSensor`), serta *Akuarium 3-Ruang* (Wadah A, Wadah B, Wadah C) lengkap dengan sekat akrilik transparan, dasar substrat kerikil, efek kaustik air, dan gelombang dinamis.
+2. *Tab Prediksi AI & Sitrep (`WaterLevelChart.tsx` & `AISitrepConsole.tsx`)*: Memplot hidrograf historis `S1`, `S2`, dan `S3` bersama proyeksi LSTM 30 langkah + pita kepercayaan 95%, serta generator *Sitrep Advisor* berstandar BNPB/BPBD lengkap dengan tanya jawab dialog taktis dan salin *broadcast* WhatsApp.
+3. *Tab Koneksi Alat & Kalibrasi (`HardwareConnectionPanel.tsx` & `TankConfigForm.tsx`)*: Menyajikan kartu penyandingan instan *HTTP POST LAN* & *MQTT (`broker.emqx.io`)*, tombol pengalih mode *Demo ↔ Live ESP32*, serta *2 Preset Kalibrasi 1-Klik* (*Maket Daratan 30 cm* dan *Rig Lab 100 cm*) agar ambang bahaya di web cocok seketika dengan program ESP32.
 
-Antarmuka dashboard `http://localhost:3000` kini menyajikan:
-1. *Digital Twin 3D 3-Zona (`TankScene.tsx`)*: Memodelkan tangki hulu (`S1`) terhubung ke saluran pelimpah tengah (`S2`) dan lantai dataran pemukiman (`S3`) lengkap dengan air terjun pelimpah saat melampaui tanggul serta animasi penyebaran genangan horizontal.
-2. *Panel Prediksi Kecepatan & Jarak Jangkauan (`SpatialRunoutPanel.tsx`)*: Menampilkan metrik kecepatan luapan datar (`cm/dtk` & `m/dtk`), jarak jangkauan genangan (*runout*), ETA ke sektor `S2` & `S3`, bilah progres propagasi `S1 → S2 → S3`, serta badge celeritas empiris terukur.
-3. *Grafik Hidrograf 3-Sensor & Proyeksi (`WaterLevelChart.tsx`)*: Memplot kurva historis `S1` (biru), `S2` (teal), dan `S3` (jingga) berdampingan dengan kurva prediksi LSTM + pita 95% CI dan proyeksi dampak `S3`.
-4. *Konsol GenAI Sitrep & Tanya Jawab (`AISitrepConsole.tsx`)*: Menyintesis laporan darurat BNPB/BPBD beserta jawaban taktis mengenai kecepatan aliran datar maupun estimasi jarak jangkauan banjir.
+== Dokumentasi Pengujian Live Presentasi & Catatan Evaluasi Dosen (Diisi Pasca-Presentasi)
 
-Status visual antarmuka terintegrasi ditunjukkan pada @gbr-dashboard-live (dapat diisi tangkapan layar browser `http://localhost:3000` secara langsung).
+Sub-bab ini sengaja disediakan sebagai lembar pencatatan resmi atas demonstrasi alat secara langsung, tangkapan layar antarmuka saat demo terhubung hardware, serta masukan evaluasi dari Bapak Dosen pengampu saat presentasi proyek akhir dilaksanakan.
+
+=== Rekapitulasi Uji Akurasi Sensor Fisik Saat Demonstrasi
+
+#figure(
+  {
+    set text(size: 9.2pt)
+    set table(inset: 5pt)
+    tabel(
+      (1.0fr, 1.0fr, 1.0fr, 0.9fr, 1.3fr),
+      ("Kanal / Wadah", "Jarak Mistar Nyata (cm)", "Bacaan ESP32 / Dashboard (cm)", "Galat |Δd| (cm)", "Respons LED / Buzzer / Status Web"),
+      [Sensor `S1` (Wadah A)], [[ ... cm ]], [[ ... cm ]], [[ ... cm ]], [[ AMAN / SIAGA / BAHAYA ]],
+      [Sensor `S2` (Wadah B)], [[ ... cm ]], [[ ... cm ]], [[ ... cm ]], [[ AMAN / SIAGA / BAHAYA ]],
+      [Sensor `S3` (Wadah C)], [[ ... cm ]], [[ ... cm ]], [[ ... cm ]], [[ AMAN / SIAGA / BAHAYA ]],
+    )
+  },
+  caption: [Tabel pencatatan hasil uji kalibrasi fisik perangkat keras saat demonstrasi langsung (diisi usai presentasi)],
+  kind: table,
+) <tbl-uji-demo-live>
+
+=== Dokumentasi Tangkapan Layar Dashboard & Foto Demo Kelas
 
 #figure(
   placeholder-gambar(
-    label: "TANGKAPAN LAYAR ANTARMUKA WEB DASHBOARD 3-SENSOR TERPADU",
-    petunjuk: "Aktifkan Chrome remote debugging (chrome://inspect/#remote-debugging) atau simpan tangkapan layar aplikasi web dari http://localhost:3000 ke file target di bawah.",
+    label: "SLOT DOKUMENTASI FOTO DEMO HARDWARE & DASHBOARD 3-RUANG SAAT PRESENTASI",
+    petunjuk: "Tempelkan foto demonstrasi langsung perangkat keras bersama Bapak Dosen/tim atau tangkapan layar dashboard live http://localhost:3000 saat menerima paket ESP32.",
     file-target: "figure/dashboard-ai-live.png",
-    tinggi: 6.0cm,
+    tinggi: 5.8cm,
   ),
-  caption: [Antarmuka web Next.js 14 menampilkan Digital Twin 3D 3-Zona, panel propagasi luapan, grafik LSTM, dan Sitrep AI],
+  caption: [Dokumentasi sesi demonstrasi langsung alat 3-sensor terhubung ke dashboard web saat presentasi kelas],
 ) <gbr-dashboard-live>
+
+=== Catatan Evaluasi, Pertanyaan & Saran Perbaikan Dosen Pengampu
+
+#figure(
+  {
+    set text(size: 9.2pt)
+    set table(inset: 5.5pt)
+    tabel(
+      (0.45fr, 1.85fr, 1.85fr, 0.85fr),
+      ("No.", "Masukan / Pertanyaan Dosen Pengampu (Saat Presentasi)", "Tindak Lanjut Perbaikan / Jawaban Tim", "Status"),
+      [1], [[ Catat butir evaluasi / pertanyaan ke-1 dari Bapak Dosen ]], [[ Rencana atau hasil penyesuaian teknis ]], [[ ... ]],
+      [2], [[ Catat butir evaluasi / pertanyaan ke-2 dari Bapak Dosen ]], [[ Rencana atau hasil penyesuaian teknis ]], [[ ... ]],
+      [3], [[ Catat saran pengembangan lanjutan atau revisi dokumen ]], [[ Rencana atau hasil penyesuaian teknis ]], [[ ... ]],
+    )
+  },
+  caption: [Lembar pencatatan masukan, evaluasi, dan tindak lanjut revisi pasca-presentasi kepada Bapak Dosen],
+  kind: table,
+) <tbl-evaluasi-dosen>

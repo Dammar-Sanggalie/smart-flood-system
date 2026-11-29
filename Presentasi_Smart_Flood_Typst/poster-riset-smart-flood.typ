@@ -54,8 +54,8 @@
       #block(fill: rgb("#1e293b"), stroke: 1pt + rgb("#38bdf8"), radius: 6pt, inset: 10pt)[
         #align(center)[
           #text(size: 12pt, weight: "bold", fill: rgb("#38bdf8"))[PERFORMA AI GO] \
-          #text(size: 22pt, weight: "bold", fill: white)[0,127 ms] \
-          #text(size: 11pt, fill: rgb("#cbd5e1"))[R² = 0,9537 · 16/16 PASS]
+          #text(size: 22pt, weight: "bold", fill: white)[0,177 ms] \
+          #text(size: 11pt, fill: rgb("#cbd5e1"))[R² = 0,9537 · 17/17 PASS]
         ]
       ]
     ]
@@ -74,8 +74,8 @@
       Pemantau banjir IoT konvensional memakai *1 sensor* di satu titik sehingga hanya memicu alarm terlambat (*reaktif*) tanpa mengetahui *seberapa cepat banjir merambat datar* ataupun *sejauh apa genangan menyebar*.
       #v(6pt)
       *Inovasi Utama Sistem*:
-      - *3 Sensor Ultrasonik HC-SR04* berurutan (`S1 Hulu → S2 Pelimpah → S3 Hilir`) pada *1 ESP32* (~Rp 254 rb).
-      - Penjadwalan *TDMA `120 ms`* bebas konflik gema $40" kHz"$.
+      - *3 Sensor Ultrasonik HC-SR04* berurutan (`S1 Hulu → S2 Pelimpah → S3 Hilir`) pada *1 ESP32* (±Rp 254 rb).
+      - Penjadwalan *TDMA `60–150 ms`* bebas konflik gema $40" kHz"$.
       - Fusi *LSTM *in-process* Go + Hukum Manning + Time-of-Flight* tanpa runtime Python.
     ]
     #v(12pt)
@@ -124,10 +124,11 @@
         columns: (1.1fr, 1.3fr),
         inset: 5pt,
         [*Paket Uji*], [*Hasil Verifikasi Nyata*],
-        [`calculation` (Go)], [*13/13 PASS* ($0,107$ s)],
-        [`ai` & Spasial (Go)], [*3/3 PASS* (LSTM, Runout, Sitrep)],
-        [Benchmark AI], [*0,127 ms/op* (`127.203 ns/op`)],
-        [Frontend Build], [*Next.js 14 OK* (`137 kB` route `/`)],
+        [`calculation` (Go)], [*13/13 PASS* ($0,411$ s)],
+        [`ai` & Spasial (Go)], [*3/3 PASS* ($0,235$ s)],
+        [`service` Multi-Sensor], [*1/1 PASS* (5 skenario JSON)],
+        [Benchmark AI], [*0,177 ms/op* (`13.257` ops)],
+        [Frontend Build], [*Next.js 14 OK* (`150 kB` route `/`)],
       )
     ]
     #v(12pt)
@@ -140,7 +141,7 @@
     ]
     #v(12pt)
     #pcard("7. Kesimpulan", head-bg: navy)[
-      Sistem *Smart Flood 3-Sensor* membuktikan bahwa penambahan 2 sensor ultrasonik pada satu ESP32 berjadwal TDMA, dipadukan dengan LSTM *in-process* Go dan hukum Manning, mampu memperkirakan *kecepatan rambat* dan *jarak jangkauan banjir datar* dalam `0,127 ms` dengan biaya sangat ekonomis.
+      Sistem *Smart Flood 3-Sensor* membuktikan bahwa penambahan 2 sensor ultrasonik pada satu ESP32 berjadwal TDMA, dipadukan dengan LSTM *in-process* Go dan hukum Manning, mampu memperkirakan *kecepatan rambat* dan *jarak jangkauan banjir datar* dalam `0,177 ms` dengan biaya sangat ekonomis.
     ]
   ]
 )
