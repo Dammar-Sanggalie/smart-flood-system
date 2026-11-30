@@ -132,6 +132,132 @@ function broadcastSSE(event) {
   }
 }
 
+function broadcastStatus() {
+  broadcastSSE({
+    type: 'status',
+    data: {
+      backendStatus: 'online',
+      mqttStatus: mqttStatus,
+      lastReading: currentReading,
+      lastMessageAt: currentReading ? currentReading.receivedAt : null,
+      mode: appMode,
+    },
+    timestamp: new Date().toISOString(),
+  });
+}
+
+function handleIncomingReading(payload) {
+  const dist = parseFloat(payload.distanceCm ?? payload.distanceS1Cm ?? payload.sensor1Cm ?? 24.0);
+  const dist2 = parseFloat(payload.distanceS2Cm ?? payload.sensor2Cm ?? 26.0);
+  const dist3 = parseFloat(payload.distanceS3Cm ?? payload.sensor3Cm ?? 28.0);
+  const status = determineStatus(dist, tankConfig);
+  const wl = computeWaterLevel(dist, tankConfig.sensorHeightCm, tankConfig.depthCm);
+  const wl2 = computeWaterLevel(dist2, tankConfig.sensorHeightS2Cm || tankConfig.sensorHeightCm, tankConfig.depthCm);
+  const wl3 = computeWaterLevel(dist3, tankConfig.sensorHeightS3Cm || tankConfig.sensorHeightCm, tankConfig.depthCm);
+
+  realDataReceived = true;
+  appMode = 'live';
+  mqttStatus = 'connected';
+
+  currentReading = {
+    id: Date.now(),
+    deviceId: payload.deviceId || 'smartflood-esp32-01',
+    activeSensor: payload.activeSensor || 1,
+    distanceCm: dist,
+    distanceS1Cm: dist,
+    distanceS2Cm: dist2,
+    distanceS3Cm: dist3,
+    waterLevelCm: wl,
+    waterLevelS1Cm: wl,
+    waterLevelS2Cm: wl2,
+    waterLevelS3Cm: wl3,
+    fillPercentage: parseFloat(((wl / tankConfig.depthCm) * 100).toFixed(1)),
+    volumeLiters: parseFloat(((tankConfig.lengthCm * tankConfig.widthCm * wl) / 1000).toFixed(2)),
+    capacityLiters: parseFloat(((tankConfig.lengthCm * tankConfig.widthCm * tankConfig.depthCm) / 1000).toFixed(2)),
+    deviceStatus: payload.status || status,
+    calculatedStatus: status,
+    sensorValid: payload.sensorValid !== false,
+    sensorValidS1: true,
+    sensorValidS2: true,
+    sensorValidS3: true,
+    spilloverActive: status === 'DANGER',
+    isStale: false,
+    uptimeSeconds: payload.uptimeSeconds || 0,
+    timestamp: payload.timestamp || new Date().toISOString(),
+    receivedAt: new Date().toISOString(),
+  };
+
+  history.unshift(currentReading);
+  if (history.length > 50) history.pop();
+
+  broadcastSSE({
+    type: 'reading',
+    data: currentReading,
+    timestamp: currentReading.timestamp,
+  });
+}
+
+// ── Integrasi MQTT Broker EMQX Asli ──────────────────────────────────────────
+let mqttClient = null;
+try {
+  const mqtt = require('mqtt');
+  const MQTT_BROKER = 'mqtt://broker.emqx.io:1883';
+  const MQTT_TOPIC_DATA = 'ti2024i/kelompok3/smartflood/data';
+  const MQTT_TOPIC_CONFIG = 'ti2024i/kelompok3/smartflood/config';
+
+  console.log(`[MQTT] Menghubungkan ke broker EMQX: ${MQTT_BROKER}...`);
+  mqttClient = mqtt.connect(MQTT_BROKER, {
+    clientId: `smartflood-server-${Math.random().toString(16).substring(2, 8)}`,
+    clean: true,
+    connectTimeout: 5000,
+    reconnectPeriod: 3000,
+  });
+
+  mqttClient.on('connect', () => {
+    console.log(`[MQTT] Berhasil terhubung ke Broker EMQX (${MQTT_BROKER})!`);
+    mqttStatus = 'connected';
+    broadcastStatus();
+
+    mqttClient.subscribe(MQTT_TOPIC_DATA, (err) => {
+      if (!err) {
+        console.log(`[MQTT] Berhasil subscribe ke topic data: ${MQTT_TOPIC_DATA}`);
+      } else {
+        console.error(`[MQTT] Gagal subscribe:`, err.message);
+      }
+    });
+  });
+
+  mqttClient.on('message', (topic, message) => {
+    if (topic === MQTT_TOPIC_DATA) {
+      try {
+        const payload = JSON.parse(message.toString());
+        console.log(`[ESP32 -> MQTT] Data Masuk | S1: ${payload.distanceCm ?? payload.distanceS1Cm} cm | Status: ${payload.status}`);
+        handleIncomingReading(payload);
+      } catch (err) {
+        console.error('[MQTT] Gagal parse paket JSON dari ESP32:', err.message);
+      }
+    }
+  });
+
+  mqttClient.on('error', (err) => {
+    console.warn('[MQTT] Error koneksi EMQX:', err.message);
+    if (!realDataReceived && appMode !== 'demo') {
+      mqttStatus = 'error';
+      broadcastStatus();
+    }
+  });
+
+  mqttClient.on('offline', () => {
+    console.warn('[MQTT] Koneksi EMQX terputus (offline)');
+    if (!realDataReceived && appMode !== 'demo') {
+      mqttStatus = 'disconnected';
+      broadcastStatus();
+    }
+  });
+} catch (e) {
+  console.log('[MQTT] Module mqtt tidak terinstal atau dinonaktifkan, mode HTTP fallback aktif.');
+}
+
 function setCorsHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
@@ -200,6 +326,18 @@ const server = http.createServer((req, res) => {
           tankConfig = { ...tankConfig, ...parsed };
           fs.writeFileSync(CONFIG_FILE, JSON.stringify(tankConfig, null, 2));
           console.log('[Config] Updated tank config dynamically:', tankConfig);
+
+          if (mqttClient && mqttClient.connected) {
+            const MQTT_TOPIC_CONFIG = 'ti2024i/kelompok3/smartflood/config';
+            mqttClient.publish(MQTT_TOPIC_CONFIG, JSON.stringify({
+              dangerDistanceCm: tankConfig.sensorHeightCm - (tankConfig.depthCm * tankConfig.dangerThresholdPercent / 100),
+              warnDistanceCm: tankConfig.sensorHeightCm - (tankConfig.depthCm * tankConfig.warnThresholdPercent / 100),
+              dangerThresholdPct: tankConfig.dangerThresholdPercent,
+              warnThresholdPct: tankConfig.warnThresholdPercent,
+            }));
+            console.log('[MQTT] Berhasil publish batas baru ke ESP32');
+          }
+
           return sendJson(res, 200, true, tankConfig);
         } catch (e) {
           return sendJson(res, 400, false, null, 'Invalid JSON body');
@@ -269,51 +407,7 @@ const server = http.createServer((req, res) => {
       req.on('end', () => {
         try {
           const payload = JSON.parse(body);
-          const dist = payload.distanceCm ?? payload.sensor1Cm ?? 20.0;
-          const status = determineStatus(dist, tankConfig);
-          const wl = computeWaterLevel(dist, tankConfig.sensorHeightCm, tankConfig.depthCm);
-
-          realDataReceived = true;
-          appMode = 'live';
-          mqttStatus = 'connected';
-
-          currentReading = {
-            id: Date.now(),
-            deviceId: payload.deviceId || 'smartflood-esp32-01',
-            activeSensor: payload.activeSensor || 1,
-            distanceCm: dist,
-            distanceS1Cm: dist,
-            distanceS2Cm: payload.distanceS2Cm ?? payload.sensor2Cm ?? 30.0,
-            distanceS3Cm: payload.distanceS3Cm ?? payload.sensor3Cm ?? 30.0,
-            waterLevelCm: wl,
-            waterLevelS1Cm: wl,
-            waterLevelS2Cm: payload.waterLevelS2Cm || 0,
-            waterLevelS3Cm: payload.waterLevelS3Cm || 0,
-            fillPercentage: parseFloat(((wl / tankConfig.depthCm) * 100).toFixed(1)),
-            volumeLiters: parseFloat(((tankConfig.lengthCm * tankConfig.widthCm * wl) / 1000).toFixed(2)),
-            capacityLiters: parseFloat(((tankConfig.lengthCm * tankConfig.widthCm * tankConfig.depthCm) / 1000).toFixed(2)),
-            deviceStatus: payload.status || status,
-            calculatedStatus: status,
-            sensorValid: payload.sensorValid !== false,
-            sensorValidS1: true,
-            sensorValidS2: true,
-            sensorValidS3: true,
-            spilloverActive: status === 'DANGER',
-            isStale: false,
-            uptimeSeconds: payload.uptimeSeconds || 0,
-            timestamp: payload.timestamp || new Date().toISOString(),
-            receivedAt: new Date().toISOString(),
-          };
-
-          history.unshift(currentReading);
-          if (history.length > 50) history.pop();
-
-          broadcastSSE({
-            type: 'reading',
-            data: currentReading,
-            timestamp: currentReading.timestamp,
-          });
-
+          handleIncomingReading(payload);
           return sendJson(res, 200, true, { status: 'recorded' });
         } catch (e) {
           return sendJson(res, 400, false, null, 'Invalid payload');
@@ -490,7 +584,7 @@ const server = http.createServer((req, res) => {
         backendStatus: 'online',
         mqttStatus: mqttStatus,
         lastReading: currentReading,
-        lastMessageAt: currentReading.receivedAt,
+        lastMessageAt: currentReading ? currentReading.receivedAt : null,
         mode: appMode,
       },
       timestamp: new Date().toISOString(),

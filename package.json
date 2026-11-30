@@ -11,5 +11,8 @@
     "start": "npm --prefix frontend run start",
     "backend": "node scripts/mock-backend.js",
     "dev:backend": "node scripts/mock-backend.js"
+  },
+  "dependencies": {
+    "mqtt": "^5.16.1"
   }
 }
