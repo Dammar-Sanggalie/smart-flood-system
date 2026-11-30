@@ -147,11 +147,17 @@ function broadcastStatus() {
 }
 
 function handleIncomingReading(payload) {
-  const dist = parseFloat(payload.distanceCm ?? payload.distanceS1Cm ?? payload.sensor1Cm ?? 24.0);
-  const dist2 = parseFloat(payload.distanceS2Cm ?? payload.sensor2Cm ?? 26.0);
-  const dist3 = parseFloat(payload.distanceS3Cm ?? payload.sensor3Cm ?? 28.0);
-  const status = determineStatus(dist, tankConfig);
-  const wl = computeWaterLevel(dist, tankConfig.sensorHeightCm, tankConfig.depthCm);
+  // Ambil jarak sensor masing-masing secara independen
+  // Utamakan distanceS1Cm / sensor1Cm terlebih dahulu, jangan gunakan distanceCm (karena distanceCm adalah minDistance/terdekat)
+  const dist1 = parseFloat(payload.distanceS1Cm ?? payload.sensor1Cm ?? (payload.activeSensor === 1 ? payload.distanceCm : 30.0) ?? 28.0);
+  const dist2 = parseFloat(payload.distanceS2Cm ?? payload.sensor2Cm ?? (payload.activeSensor === 2 ? payload.distanceCm : 30.0) ?? 28.0);
+  const dist3 = parseFloat(payload.distanceS3Cm ?? payload.sensor3Cm ?? (payload.activeSensor === 3 ? payload.distanceCm : 30.0) ?? 28.0);
+
+  const minDistance = Math.min(dist1, dist2, dist3);
+  const activeSensor = payload.activeSensor || (minDistance === dist1 ? 1 : minDistance === dist2 ? 2 : 3);
+  const status = determineStatus(minDistance, tankConfig);
+
+  const wl1 = computeWaterLevel(dist1, tankConfig.sensorHeightCm, tankConfig.depthCm);
   const wl2 = computeWaterLevel(dist2, tankConfig.sensorHeightS2Cm || tankConfig.sensorHeightCm, tankConfig.depthCm);
   const wl3 = computeWaterLevel(dist3, tankConfig.sensorHeightS3Cm || tankConfig.sensorHeightCm, tankConfig.depthCm);
 
@@ -162,17 +168,17 @@ function handleIncomingReading(payload) {
   currentReading = {
     id: Date.now(),
     deviceId: payload.deviceId || 'smartflood-esp32-01',
-    activeSensor: payload.activeSensor || 1,
-    distanceCm: dist,
-    distanceS1Cm: dist,
+    activeSensor: activeSensor,
+    distanceCm: minDistance,
+    distanceS1Cm: dist1,
     distanceS2Cm: dist2,
     distanceS3Cm: dist3,
-    waterLevelCm: wl,
-    waterLevelS1Cm: wl,
+    waterLevelCm: wl1,
+    waterLevelS1Cm: wl1,
     waterLevelS2Cm: wl2,
     waterLevelS3Cm: wl3,
-    fillPercentage: parseFloat(((wl / tankConfig.depthCm) * 100).toFixed(1)),
-    volumeLiters: parseFloat(((tankConfig.lengthCm * tankConfig.widthCm * wl) / 1000).toFixed(2)),
+    fillPercentage: parseFloat(((wl1 / tankConfig.depthCm) * 100).toFixed(1)),
+    volumeLiters: parseFloat(((tankConfig.lengthCm * tankConfig.widthCm * wl1) / 1000).toFixed(2)),
     capacityLiters: parseFloat(((tankConfig.lengthCm * tankConfig.widthCm * tankConfig.depthCm) / 1000).toFixed(2)),
     deviceStatus: payload.status || status,
     calculatedStatus: status,

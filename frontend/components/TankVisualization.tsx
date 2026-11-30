@@ -78,7 +78,7 @@ export default function TankVisualization({
   const sensorValid = reading?.sensorValid ?? false;
   const isStale = reading?.isStale ?? false;
   const fillPercentage = sensorValid && !isStale ? (reading?.fillPercentage ?? 0) : 0;
-  const waterLevelCm = sensorValid && !isStale ? (reading?.waterLevelCm ?? 0) : 0;
+  const waterLevelCm = sensorValid && !isStale ? (reading?.waterLevelS1Cm ?? reading?.waterLevelCm ?? 0) : 0;
   const waterLevelS2Cm = sensorValid && !isStale ? (reading?.waterLevelS2Cm ?? 0) : 0;
   const waterLevelS3Cm = sensorValid && !isStale ? (reading?.waterLevelS3Cm ?? 0) : 0;
   const spilloverActive = reading?.spilloverActive ?? false;
