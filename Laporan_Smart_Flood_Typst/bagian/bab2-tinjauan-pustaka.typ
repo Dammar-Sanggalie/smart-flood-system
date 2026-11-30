@@ -4,7 +4,7 @@
 
 == Penelitian Terdahulu
 
-Perkembangan instrumen peringatan dini banjir berbasis _Internet of Things_ (IoT) telah menggeser pengamatan manual menuju telemetri otomatis jarak jauh [4]. Sensor ultrasonik HC-SR04 [2] dipilih secara luas karena mampu mengukur tinggi permukaan air secara akustik tanpa kontak fisik [3], dipadukan dengan mikrokontroler Wi-Fi ESP32 [1] untuk mengirim telemetri menuju server menggunakan HTTP REST maupun MQTT [5], [6].
+Perkembangan instrumen peringatan dini banjir berbasis _Internet of Things_ (IoT) telah menggeser pengamatan manual menuju telemetri otomatis jarak jauh [4]. Sensor ultrasonik HC-SR04 [2] dipilih secara luas karena mampu mengukur tinggi permukaan air secara akustik tanpa kontak fisik [3], dipadukan dengan mikrokontroler Wi-Fi ESP32 [1] untuk mengirim telemetri menuju server menggunakan HTTP REST maupun protokol *publish/subscribe* MQTT [5], [6].
 
 Meskipun demikian, implementasi sistem IoT satu-sensor umumnya hanya berhenti pada deteksi ketinggian statis di satu titik. Studi pemodelan hidrologi modern oleh Kratzert et al. [11] menunjukkan keunggulan jaringan saraf *Long Short-Term Memory* (LSTM) [10] dalam meramalkan tren muka air non-linear, sementara teori aliran saluran terbuka klasik oleh Chow [13] merumuskan relasi kekasaran permukaan (*Manning's roughness*) terhadap kecepatan aliran pada bidang datar maupun pelimpah tanggul. Penggabungan kedua paradigma tersebut bersama agen pelaporan kebencanaan otomatis (*Sitrep Advisor*) [12] dalam satu sistem perangkat keras 3 titik berbiaya rendah masih sangat jarang diterapkan. Posisi kebaruan penelitian ini dibandingkan literatur dirangkum pada @tbl-penelitian-terdahulu.
 
@@ -19,7 +19,7 @@ Meskipun demikian, implementasi sistem IoT satu-sensor umumnya hanya berhenti pa
       [Banks et al. (2019) [6]], [Broker MQTT v5.0], [Komunikasi _publish/subscribe_ berbobot ringan], [Fokus transpor telemetri, tidak menghitung kecepatan propagasi aliran banjir],
       [Kratzert et al. (2018) [11]], [Komputasi Hidrologi Luring], [Pemodelan deret waktu _Deep Learning_ LSTM], [Berjalan luring di server riset, belum terhubung langsung ke array sensor tepi],
       [Chow (1959) [13]], [Persamaan Hidrolika Terbuka], [Hukum aliran seragam Manning & pelimpah ambang lebar], [Teori deterministik klasik; belum dipadukan real-time dengan pembacaan sensor TDMA & AI],
-      [*Penelitian Ini (2026)*], [*ESP32 + Array 3× HC-SR04*], [*TDMA 3-Lokasi + LSTM Go + Hidraulika Manning + 3D 3-Zona*], [*Mengukur & memprediksi kecepatan luapan datar, jarak runout banjir, ETTF, dan Sitrep otomatis*],
+      [*Penelitian Ini (2026)*], [*ESP32 + Array 3× HC-SR04*], [*TDMA + HTTP/MQTT + LSTM Go + Manning + 3D 3-Ruang*], [*Mengukur & memprediksi kecepatan luapan datar, jarak runout banjir, ETTF, dan Sitrep otomatis*],
     )
   },
   caption: [Perbandingan studi terdahulu dan posisi kebaruan array 3-sensor spasio-temporal],
@@ -44,7 +44,7 @@ $ h_m = cases(
 
 $ P_("isi") = frac(h_1, D_("tangki")) times 100%, quad V_("liter") = frac(P times L times h_1, 1000) $ <eq-volume>
 
-Karena ketiga sensor memancarkan frekuensi ultrasonik identik ($40$ kHz), pemicuan serempak menyebabkan gema dari `S1` memicu kesalahan baca pada `S2` atau `S3` (_acoustic crosstalk_). Solusi yang diterapkan adalah penjadwalan *TDMA Round-Robin* dengan jeda antar slot $Delta t_"TDMA" = 120$ ms (siklus penuh $360$ ms). Pada kecepatan rambat suara $343$ m/s, rentang $120$ ms menyediakan lintasan propagasi $> 41$ meter sehingga seluruh gema parasit teredam tuntas sebelum sensor berikutnya dipicu.
+Karena ketiga sensor memancarkan frekuensi ultrasonik identik ($40$ kHz), pemicuan serempak menyebabkan gema dari `S1` memicu kesalahan baca pada `S2` atau `S3` (_acoustic crosstalk_). Solusi yang diterapkan adalah penjadwalan *TDMA Round-Robin* dengan jeda antar slot $Delta t_"TDMA" = 150$ ms pada mode HTTP POST (siklus penuh $450$ ms) atau mode cepat $60$ ms pada mode MQTT (siklus penuh $180$ ms). Pada kecepatan suara ruang $343$ m/s, celah $60"–"150$ ms setara lintasan akustik $20,5"–"51,4$ meter sehingga seluruh gema parasit teredam tuntas sebelum sensor berikutnya dipicu. Di samping itu, mekanisme *anti-stuck* mendeteksi apabila pin `ECHO` terkunci logika `HIGH` lalu me-reset pin ke `OUTPUT LOW` selama $5"–"10" "mu"s"$ sebelum pengukuran berikutnya.
 
 === Peramalan Deret Waktu Deep Learning LSTM & ETTF
 Arsitektur jaringan saraf berulang *Long Short-Term Memory* (LSTM) [10] memproses jendela historis elevasi hulu $h_1$ sepanjang $N=30$ langkah untuk menghasilkan proyeksi $K=30$ langkah masa depan melalui gerbang lupa ($f_t$), gerbang masukan ($i_t$), kandidat memori ($tilde(C)_t$), dan gerbang keluaran ($o_t$) sesuai @eq-lstm:
@@ -82,8 +82,8 @@ Akhirnya, jarak jangkauan genangan banjir di dataran ($R_"spread"$) dibatasi ole
 
 $ R_"spread" = min(v_"efektif" dot t_"aktif", quad frac(V_"surplus", W dot max(y_"eq", 0.005))) $ <eq-runout>
 
-=== Agen Sitrep Advisor & Kembar Digital 3D Multi-Zona
-Modul *Sitrep Advisor* [12] memetakan tingkat bahaya multi-zona (`S1, S2, S3`), kecepatan luapan $v_"efektif"$, jarak runout $R_"spread"$, serta ETA kedatangan ke `S2` dan `S3` ke dalam format laporan kebencanaan BNPB/BPBD secara _rule-grounded_ maupun API LLM opsional. Di sisi klien, aplikasi Next.js 14 [7] dan Three.js [8] memvisualisasikan tangki hulu dengan riak permukaan dinamis (@eq-riak-3d) beserta animasi saluran pelimpah (`S2`) dan perluasan genangan di dataran pemukiman (`S3`).
+=== Agen Sitrep Advisor & Kembar Digital 3D Multi-Ruang
+Modul *Sitrep Advisor* [12] memetakan tingkat bahaya multi-zona (`S1, S2, S3`), kecepatan luapan $v_"efektif"$, jarak runout $R_"spread"$, serta ETA kedatangan ke `S2` dan `S3` ke dalam format laporan kebencanaan BNPB/BPBD secara _rule-grounded_ maupun API LLM opsional. Di sisi klien, aplikasi Next.js 14 [7] dengan sistem komponen *shadcn/ui* dan Three.js [8] memvisualisasikan akuarium 3-ruang bersekat akrilik lengkap dengan substrat dasar, efek kaustik, dan riak permukaan dinamis (@eq-riak-3d) untuk ketiga wadah (`Wadah A / S1`, `Wadah B / S2`, `Wadah C / S3`).
 
 $ z(x, y, t) = A(t) dot [sin(22 r - 3.4 t) + 0.45 cos(16 x + 2.5 t) \
   + 0.45 sin(18 y - 2.0 t)] $ <eq-riak-3d>

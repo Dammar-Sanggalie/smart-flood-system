@@ -61,11 +61,11 @@
   columns: (1fr, 1fr),
   gutter: 14pt,
   [
-    *Abstrak* — Sistem peringatan dini banjir berbasis _Internet of Things_ (IoT) berbiaya murah umumnya masih bergantung pada satu sensor jarak ultrasonik statis di satu titik. Keterbatasan arsitektur satu titik membuat sistem hanya memicu alarm reaktif setelah muka air melampaui ambang batas, tanpa mengetahui seberapa cepat aliran melimpas pada bidang datar maupun memperkirakan sejauh apa jarak jangkauan genangan menuju kawasan hilir. Penelitian ini mengusulkan arsitektur *Physics-Informed Spatio-Temporal AI-IoT* lima tingkat yang menggabungkan satu papan mikrokontroler ESP32 dengan array tiga sensor ultrasonik HC-SR04 (`S1` Hulu, `S2` Pelimpah, dan `S3` Dataran Hilir) melalui skema penjadwalan _round-robin Time-Division Multiple Access_ (TDMA) berinterval `120 ms` agar terbebas dari interferensi pantulan gema silang (_acoustic crosstalk_). Data hulu diproses model jaringan saraf berulang *Long Short-Term Memory* (LSTM) berarsitektur `hidden=32, window=30, horizon=30` yang disematkan langsung secara _in-process_ pada layanan mikro bahasa Go (`//go:embed`) untuk meramalkan tren muka air beserta interval kepercayaan 95% dan waktu luapan (_Estimated Time to Flood_ / ETTF). Lapisan analitik tersebut dipadukan dengan hukum pelimpah ambang lebar, keseimbangan aliran seragam Manning, *Time-of-Flight* celeritas empiris `S1→S2`, modul pelaporan situasi darurat otomatis berstandar BNPB/BPBD (*Sitrep Advisor*), serta visualisasi Digital Twin 3D 3-Zona berbasis Next.js 14 dan React Three Fiber. Pengujian pada $591$ sekuens dataset uji hidrograf menghasilkan RMSE keseluruhan $4,45$ cm ($R^2 = 0,9537$, step `+8` $2,13$ cm) dengan cakupan empiris pita kepercayaan 95% sebesar `94,67%`. Sementara itu, inferensi gabungan LSTM dan hidraulika spasial di server Go mencatat latensi `0,127 ms/op` (`127.203 ns/op` dari `9.265` iterasi) dan lolos seluruh `16` uji unit otomatis backend serta build produksi frontend Next.js 14 tanpa galat. \
+    *Abstrak* — Sistem peringatan dini banjir berbasis _Internet of Things_ (IoT) berbiaya murah umumnya masih bergantung pada satu sensor jarak ultrasonik statis di satu titik. Keterbatasan arsitektur satu titik membuat sistem hanya memicu alarm reaktif setelah muka air melampaui ambang batas, tanpa mengetahui seberapa cepat aliran melimpas pada bidang datar maupun memperkirakan sejauh apa jarak jangkauan genangan menuju kawasan hilir. Penelitian ini mengusulkan arsitektur *Physics-Informed Spatio-Temporal AI-IoT* lima tingkat yang menggabungkan satu papan mikrokontroler ESP32 dengan array tiga sensor ultrasonik HC-SR04 (`S1` Hulu, `S2` Pelimpah, dan `S3` Dataran Hilir) melalui skema penjadwalan _round-robin Time-Division Multiple Access_ (TDMA `60–150 ms`) dilengkapi pemulihan pin `ECHO` serta transpor ganda *HTTP POST* dan *MQTT* agar terbebas dari interferensi gema silang (_acoustic crosstalk_). Data diproses oleh model *Long Short-Term Memory* (LSTM) berarsitektur `hidden=32, window=30, horizon=30` yang disematkan langsung secara _in-process_ pada layanan mikro bahasa Go (`//go:embed`) untuk meramalkan tren muka air beserta interval kepercayaan 95% dan waktu luapan (*ETTF*). Lapisan analitik tersebut dipadukan dengan hukum pelimpah ambang lebar, kecepatan aliran Manning, *Time-of-Flight* celeritas empiris `S1→S2`, modul pelaporan situasi darurat berstandar BNPB (*Sitrep Advisor*), serta visualisasi Digital Twin 3D *Akuarium 3-Ruang* berbasis Next.js 14, *shadcn/ui*, dan React Three Fiber. Pengujian pada $591$ sekuens dataset uji hidrograf menghasilkan RMSE keseluruhan $4,45$ cm ($R^2 = 0,9537$, step `+8` $2,13$ cm) dengan cakupan empiris pita kepercayaan 95% sebesar `94,67%`. Sementara itu, inferensi AI di peladen Go mencatat latensi rata-rata `0,177 ms/op` (`177.082 ns/op` dari `13.257` iterasi) dan lolos seluruh `17` unit test backend serta build produksi frontend Next.js 14 tanpa galat. \
     *Kata Kunci*: _Smart Flood, Array 3-Sensor, TDMA, LSTM In-Process, Hidraulika Manning, Runout Banjir, Digital Twin 3D._
   ],
   [
-    *Abstract* — _Low-cost Internet of Things (IoT) flood monitoring prototypes traditionally rely on a single stationary ultrasonic sensor, leaving downstream communities without quantitative estimates of overland spillover velocity or inundation runout distance once embankments are overtopped. This paper introduces a five-tier physics-informed spatio-temporal AI-IoT architecture driven by a single ESP32 microcontroller polling three HC-SR04 ultrasonic sensors (`S1` Upstream Reservoir, `S2` Spillway Crest, and `S3` Downstream Flat Floodplain) via `120 ms` round-robin Time-Division Multiple Access (TDMA) scheduling to eliminate acoustic crosstalk. Upstream water-level dynamics are forecasted across a 30-step multi-horizon window with 95% confidence bounds and Estimated Time to Flood (ETTF) using a Long Short-Term Memory (LSTM) network (`hidden=32`) embedded natively in-process inside a Go server (`//go:embed`). We couple LSTM outputs with broad-crested weir overflow mechanics, Manning kinematic sheet-flow velocity, cross-zone Time-of-Flight celerity estimation, automated BNPB/BPBD disaster situation reporting (Sitrep Advisor), and an interactive 3-zone Three.js Digital Twin. Evaluated over `591` held-out hydrographs, the embedded LSTM achieves overall RMSE = `4.45` cm (`R^2 = 0.9537`, step `+8` `2.13` cm) and empirical 95% prediction-interval coverage of `94.67%`. Combined recurrent and spatial-runout inference completes in `0.127 ms/op` (`127,203 ns/op`), passing all `16` automated Go unit tests and Next.js 14 production compilation cleanly._ \
+    *Abstract* — _Low-cost Internet of Things (IoT) flood monitoring prototypes traditionally rely on a single stationary ultrasonic sensor, leaving downstream communities without quantitative estimates of overland spillover velocity or inundation runout distance once embankments are overtopped. This paper introduces a five-tier physics-informed spatio-temporal AI-IoT architecture driven by a single ESP32 microcontroller polling three HC-SR04 ultrasonic sensors (`S1` Upstream Reservoir, `S2` Spillway Crest, and `S3` Downstream Flat Floodplain) via `60–150 ms` round-robin Time-Division Multiple Access (TDMA) scheduling with `ECHO` lockup recovery and dual HTTP/MQTT transport to eliminate acoustic crosstalk. Water-level dynamics are forecasted across a 30-step multi-horizon window with 95% confidence bounds and Estimated Time to Flood (ETTF) using a Long Short-Term Memory (LSTM) network (`hidden=32`) embedded natively in-process inside a Go server (`//go:embed`). We couple LSTM outputs with broad-crested weir overflow mechanics, Manning kinematic sheet-flow velocity, cross-zone Time-of-Flight celerity estimation, automated BNPB/BPBD disaster situation reporting (Sitrep Advisor), and an interactive 3-chamber Three.js Digital Twin. Evaluated over `591` held-out hydrographs, the embedded LSTM achieves overall RMSE = `4.45` cm (`R^2 = 0.9537`, step `+8` `2.13` cm) and empirical 95% prediction-interval coverage of `94.67%`. Recurrent and spatial-runout inference completes in `0.177 ms/op` (`177,082 ns/op`), passing all `17` automated Go unit tests and Next.js 14 production compilation cleanly._ \
     *Keywords*: _Flood Warning, 3-Sensor Array, TDMA, In-Process LSTM, Manning Runout, 3D Digital Twin._
   ],
 )
@@ -86,10 +86,10 @@
   3. *Diseminasi Kebencanaan Terputus*: Operator masih harus menyalin angka sensor ke dalam format pelaporan kebencanaan secara manual saat kondisi genting.
 
   Makalah ini menyajikan rancang bangun lengkap *_Smart Flood Early Warning System_* generasi baru yang mengatasi seluruh kesenjangan di atas melalui empat kontribusi utama:
-  - Perluasan piranti tepi ESP32 menjadi *Array 3-Sensor Spasio-Temporal (`S1, S2, S3`)* berbiaya total sekitar Rp 254.000 menggunakan jadwal *TDMA Round-Robin `120 ms`* bebas konflik gema silang serta kontrol aktuator *non-blocking*.
+  - Perluasan piranti tepi ESP32 menjadi *Array 3-Sensor Spasio-Temporal (`S1, S2, S3`)* berbiaya total ±Rp 254.000 menggunakan jadwal *TDMA Round-Robin `60–150 ms`* bebas gema silang, pemulihan pin `ECHO` macet, serta kontrol aktuator *non-blocking* dengan jalur transpor *HTTP POST* & *MQTT*.
   - Penyematan model *Deep Learning* *LSTM _in-process_* di dalam biner Go (`//go:embed`) yang dikombinasikan dengan model fisika *pelimpah ambang lebar, aliran seragam Manning, _Time-of-Flight_ celeritas empiris `S1→S2`, dan konservasi volume massa*.
   - Modul *Sitrep Advisor* otomatis berstandar BNPB/BPBD (*rule-grounded NLG* & opsional LLM API) lengkap dengan draf broadcast WhatsApp warga dan asisten dialog taktis [12].
-  - Integrasi antarmuka *Digital Twin 3D 3-Zona*, hidrograf 3 sensor dengan pita kepercayaan 95%, serta panel proyeksi propagasi horizontal pada dashboard Next.js 14.
+  - Integrasi antarmuka *Digital Twin 3D Akuarium 3-Ruang* (*shadcn/ui* & Next.js 14), hidrograf 3 sensor dengan pita kepercayaan 95%, panel propagasi datar, serta preset kalibrasi 1-klik (`30 cm` & `100 cm`).
 
   = Arsitektur Sistem dan Metode Perancangan
 
@@ -102,41 +102,41 @@
       columns: (0.85fr, 1.55fr),
       align: (x, y) => if y == 0 { center } else { left },
       [*Tingkatan*], [*Fungsi & Komponen Utama*],
-      [1. Persepsi Tepi], [ESP32 DevKit-C V4 + 3× HC-SR04 TDMA (`120 ms`), LCD 16×2 I2C, 5 LED indikator, buzzer $1000$ Hz.],
-      [2. Jaringan], [HTTP REST POST (`/api/readings`) & MQTT (`test.mosquitto.org:1883`) dengan payload JSON multi-zona.],
-      [3. Middleware Go], [Validasi jarak, matematika tangki, SQLite WAL termigrasi, serta *Server-Sent Events* (`/api/events`).],
+      [1. Persepsi Tepi], [ESP32 DevKit-C V4 + 3× HC-SR04 TDMA (`60–150 ms`), LCD 16×2 I2C, 5 LED indikator, buzzer $1000$ Hz.],
+      [2. Jaringan], [HTTP REST POST (`/api/readings`) & MQTT (`broker.emqx.io:1883` / `test.mosquitto.org`) payload JSON dual-schema.],
+      [3. Middleware Go], [Ingesti `sensor1-3Cm` & `distanceS1-3Cm`, validasi jarak, SQLite WAL (`active_sensor`), serta SSE (`/api/events`).],
       [4. AI & Hidraulika], [LSTM tersemat (`//go:embed`), Manning Runout, Cross-Correlation `S1→S2`, dan `SitrepGenerator`.],
-      [5. Presentasi 3D], [Next.js 14 + Three.js 3-Zona, Recharts Hidrograf 3-Sensor + 95% CI, serta Konsol AI Sitrep.],
+      [5. Presentasi 3D], [Next.js 14 (*shadcn/ui*) + Three.js Akuarium 3-Ruang, Recharts Hidrograf + 95% CI, Preset `30/100 cm`, & Sitrep AI.],
     ),
     caption: [Ringkasan arsitektur modular lima tingkat pada Smart Flood 3-Sensor],
   ) <tbl-art-tiers>
 
   == Topologi Array 3-Sensor & Mekanisme Anti-Crosstalk TDMA
 
-  Ketiga sensor ditempatkan pada posisi berurutan di sepanjang jalur pelimpasan air dengan jarak horizontal terkonfigurasi ($L_(12) = 40$ cm dan $L_(23) = 50$ cm pada rig lab, atau dikonfigurasi hingga ratusan meter pada skala saluran nyata), sebagaimana diilustrasikan pada @gbr-art-skema.
+  Ketiga sensor ditempatkan pada posisi berurutan di sepanjang jalur pelimpasan air ($L_(12) = 40$ cm dan $L_(23) = 50$ cm pada rig lab, atau $20$ cm / $30$ cm pada maket meja uji $30$ cm), sebagaimana diilustrasikan pada @gbr-art-skema. Arsitektur ini juga mendukung pembacaan tiga wadah uji independen (`Wadah A, B, C`) menggunakan evaluasi puncak (*worst-case*) pada firmware MQTT berkecepatan tinggi.
 
   #figure(
     image("/figure/skema-3-sensor.png", width: 100%),
     caption: [Skema konseptual penempatan array 3-sensor (`S1` Hulu, `S2` Pelimpah, `S3` Dataran Hilir) beserta mekanisme slot TDMA],
   ) <gbr-art-skema>
 
-  Pemetaan pin GPIO ESP32 (@tbl-art-gpio) menghindari pin *boot-strapping* (`GPIO 0/2/12/15`), pin *flash SPI*, serta pin `ADC2` yang dipakai Wi-Fi. Bus I2C dipertahankan pada `GPIO 21/22` sementara ketiga kanal sensor diaktifkan bergilir tiap `120 ms`. Pada suhu ruang ($v_"suara" approx 343$ m/s), celah waktu `120 ms` setara lintasan suara $> 41$ meter sehingga seluruh gema sisa dari sensor sebelumnya dipastikan hilang sebelum pulsa berikutnya dipicu.
+  Pemetaan pin GPIO ESP32 (@tbl-art-gpio) menghindari pin *boot-strapping* (`GPIO 0/2/12/15`), pin *flash SPI*, serta pin `ADC2` yang dipakai Wi-Fi. Bus I2C dipertahankan pada `GPIO 21/22` sementara ketiga kanal sensor dipicu bergilir tiap `150 ms` pada mode HTTP atau `60 ms` pada mode MQTT cepat. Pada suhu ruang ($v_"suara" approx 343$ m/s), celah waktu `60–150 ms` setara lintasan suara $20,5"–"51,4$ meter sehingga seluruh gema sisa dari sensor sebelumnya meredam sempurna sebelum pulsa berikutnya dipicu.
 
   #figure(
     table(
-      columns: (1fr, 0.85fr, 1.3fr),
+      columns: (1fr, 0.9fr, 1.25fr),
       align: (x, y) => if y == 0 { center } else { left },
       [*Kanal / Modul*], [*Pin ESP32*], [*Peran & Slot TDMA*],
-      [`S1` Hulu], [`GPIO 5 / 18`], [Slot \#0 ($t = 0$ ms), input utama LSTM],
-      [`S2` Pelimpah], [`GPIO 19 / 23`], [Slot \#1 ($t = 120$ ms), celeritas `S1→S2`],
-      [`S3` Hilir], [`GPIO 16 / 17`], [Slot \#2 ($t = 240$ ms), validasi *runout*],
-      [LCD I2C (`0x27`)], [`GPIO 21 / 22`], [Display rotasi tinggi 3-zona & status],
-      [5 LED + Buzzer], [`25,26,27,33,32 / 14`], [Strobo 3 LED merah ($100$ ms) & nada $1$ kHz],
+      [`S1` Hulu (A)], [`GPIO 5 / 18`], [Slot \#0 ($t = 0$ ms), input utama LSTM],
+      [`S2` Pelimpah (B)], [`GPIO 19 / 23`], [Slot \#1 ($t = 60–150$ ms), celeritas `S1→S2`],
+      [`S3` Hilir (C)], [`GPIO 16 / 17`], [Slot \#2 ($t = 120–300$ ms), validasi *runout*],
+      [LCD I2C (`0x27`)], [`GPIO 21 / 22`], [Display jarak wadah A/B/C & status aktif],
+      [5 LED + Buzzer], [`25, 26, 27, 33, 32 / 14`], [Strobo / LED merah per wadah & nada $1$ kHz],
     ),
     caption: [Pemetaan pin GPIO bebas konflik untuk kendali 3-sensor pada satu ESP32],
   ) <tbl-art-gpio>
 
-  Bentuk rancangan mekanis rig uji laboratorium berbasis akrilik transparan dan konsep kemasan lapangan IP65 masing-masing ditampilkan pada @gbr-art-proto dan @gbr-art-ip65. Wadah rig laboratorium terdiri atas tangki tampung bersekat tanggul di sebelah kiri, saluran pelimpah tengah (`S2`), tray dataran berpemukiman (`S3`) di sebelah kanan, serta satu kotak kendali ESP32 berbiaya total perakitan sekitar Rp 254.000 (`docs/bom-wiring-3sensor.md`).
+  Bentuk rancangan mekanis rig uji laboratorium berbasis akrilik transparan dan konsep kemasan lapangan IP65 masing-masing ditampilkan pada @gbr-art-proto dan @gbr-art-ip65. Total biaya perakitan komponen berkisar ±Rp 254.000 (`docs/bom-wiring-3sensor.md`).
 
   #figure(
     image("/figure/prototipe-3sensor-lab.jpg", width: 100%),
@@ -202,44 +202,47 @@
 
   #figure(
     image("/figure/lstm-forecast-eval.png", width: 100%),
-    caption: [Evaluasi prediksi multi-horizon LSTM + pita kepercayaan 95% pada skenario lonjakan dan siklus dinamis],
+    caption: [Evaluasi prediksi multi-horizon LSTM + pita kepercayaan 95% pada set uji lonjakan dan siklus dinamis],
   ) <gbr-art-eval>
 
   == Validasi Hidraulika Spasial, Benchmark Go & Build Antarmuka Web
 
   Pada skenario simulasi pelimpasan standar ($H_"excess" = 5,0$ cm, $W = 50$ cm, $S_0 = 0,008$, $n = 0,025$), model menghasilkan debit limpasan $q = 0,01905$ m²/s ($9,5$ L/dtk pada penampang $50$ cm), ketebalan selimut air datar $y_"eq" approx 4,32$ cm, dan kecepatan gelombang datar $v_"manning" approx 44,1$ cm/dtk. Saat diuji menggunakan gelombang buatan yang melintasi `S1→S2` dalam $4$ detik pada jarak $L_(12) = 40$ cm, estimator celeritas terintegrasi mencatat kecepatan empiris tepat $10,0$ cm/dtk.
 
-  Rekapitulasi pengujian otomatis kode sumber backend Go, *benchmark* inferensi terpadu, serta kompilasi produksi frontend Next.js 14 ditampilkan pada @tbl-art-bench.
+  Rekapitulasi pengujian otomatis kode sumber backend Go (termasuk verifikasi dual-schema payload `sensor1-3Cm` & `activeSensor`), *benchmark* inferensi terpadu, serta kompilasi produksi frontend Next.js 14 ditampilkan pada @tbl-art-bench.
 
   #figure(
     {
-      set text(size: 8.2pt)
+      set text(size: 8.1pt)
       set table(inset: 3.5pt)
       table(
         columns: (1fr, 1.35fr, 1fr),
         align: (x, y) => if y == 0 { center } else { left },
         [*Modul Uji*], [*Skenario / Cakupan*], [*Hasil Pengujian*],
-        [Kalkulasi & Hidraulika Go], [`10` uji tangki + `3` uji pelimpah & Manning], [*13/13 PASS* ($0,107$ s)],
-        [Layanan AI & Spasial Go], [Uji LSTM CI, celeritas `S1→S2`, runout & Sitrep], [*3/3 PASS* ($2,266$ s pkg)],
-        [Benchmark AI Terpadu], [`9.265` iterasi inferensi penuh (Apple M1)], [*0,127 ms/op* (`127.203 ns`)],
-        [Build Frontend Next.js 14], [TypeScript check, R3F 3D 3-Zona & `next build`], [*OK* (route `/` `137 kB`)],
+        [Kalkulasi & Hidraulika Go], [`10` uji tangki + `3` uji pelimpah & Manning], [*13/13 PASS* ($0,411$ s)],
+        [Layanan AI & Spasial Go], [Uji LSTM CI, celeritas `S1→S2`, runout & Sitrep], [*3/3 PASS* ($0,235$ s)],
+        [Ingesti Dual-Schema Go], [Payload 3-sensor, invalid, `activeSensor`, parsial], [*1/1 PASS* ($0,457$ s)],
+        [Benchmark AI Terpadu], [`13.257` iterasi inferensi penuh (Apple M1)], [*0,177 ms/op* (`177.082 ns`)],
+        [Build Frontend Next.js 14], [TypeScript, *shadcn/ui*, Akuarium 3-Ruang 3D], [*OK* (route `/` `150 kB`)],
       )
     },
     caption: [Hasil pengujian unit terintegrasi, benchmark inferensi Go, dan kompilasi antarmuka Next.js 14],
   ) <tbl-art-bench>
 
-  == Verifikasi Perangkat Keras Awal & Implementasi Dashboard 3-Zona
+  == Verifikasi Perangkat Keras Fisik & Implementasi Dashboard 3-Ruang
 
-  Purwarupa dasar ESP32 + HC-SR04 + 5 LED + LCD 16×2 I2C telah dirakit pada meja pengujian laboratorium (@gbr-art-hw) dan diuji eksekusi *non-blocking*-nya tanpa *freezing* saat transmisi HTTP POST. Pada lapisan antarmuka web (`http://localhost:3000`), pengguna dapat memantau Digital Twin 3D 3-Zona (`TankScene.tsx`) beserta jalur penjalaran horizontal `SpatialRunoutPanel.tsx`, hidrograf `S1/S2/S3 + LSTM`, serta membuat draf laporan BNPB via `AISitrepConsole.tsx` dalam hitungan sub-milidetik.
+  Purwarupa fisik ESP32 + HC-SR04 + 5 LED + LCD 16×2 I2C telah dirakit pada wadah pengujian meja (@gbr-art-hw) dengan jadwal TDMA *non-blocking*, mekanisme pemulihan pin `ECHO`, serta pilihan komunikasi HTTP POST LAN maupun MQTT `broker.emqx.io`. Pada lapisan antarmuka web (`http://localhost:3000`), operator memantau Digital Twin 3D *Akuarium 3-Ruang* (`TankScene.tsx`), panel propagasi `SpatialRunoutPanel.tsx`, preset kalibrasi 1-klik `TankConfigForm.tsx` (`30 cm` & `100 cm`), hidrograf `S1/S2/S3 + LSTM`, serta laporan BNPB pada `AISitrepConsole.tsx`.
 
   #figure(
-    image("/figure/foto-hardware.jpg", width: 92%),
-    caption: [Dokumentasi perakitan purwarupa fisik ESP32 pada wadah referensi uji di laboratorium],
+    image("/figure/foto-hardware.jpg", width: 80%),
+    caption: [Dokumentasi perakitan purwarupa fisik ESP32 pada wadah uji di meja praktikum],
   ) <gbr-art-hw>
+
+  *Catatan Uji Kalibrasi Fisik Langsung*: Pengujian akurasi jarak terhadap mistar ukur pada wadah maket meja (`MAE_fisik` kanal `S1/S2/S3` serta latensi end-to-end ESP32 ke dashboard) diagendakan untuk dilengkapi tepat setelah sesi evaluasi demonstrasi kelas (`MAE = [ ... ]` cm; latensi telemetri = `[ ... ]` ms).
 
   = Kesimpulan
 
-  Penelitian ini berhasil memformulasikan dan mengimplementasikan *Smart Flood Early Warning System berbasis Array 3-Sensor Spasio-Temporal (`S1` Hulu $->$ `S2` Pelimpah $->$ `S3` Dataran Hilir)* berbiaya ekonomis ($plus.minus$ Rp 254.000) yang dikendalikan satu papan ESP32 melalui jadwal TDMA `120 ms` bebas *crosstalk*. Penggabungan jaringan saraf berulang LSTM tersemat (`RMSE = 4,45` cm, $R^2 = 0,9537$, cakupan 95% PI = `94,67%`) dengan model fisika pelimpah ambang lebar, kecepatan aliran seragam Manning, dan *Time-of-Flight* celeritas empiris `S1→S2` memungkinkan sistem memproyeksikan *seberapa cepat banjir merambat di dataran* serta *sejauh apa jarak jangkauan genangan* hanya dalam waktu eksekusi *`0,127 ms/op`* pada server Go. Seluruh 16 pengujian unit backend Go serta kompilasi antarmuka 3D Digital Twin Next.js 14 lolos `100%`, siap digunakan untuk demonstrasi laboratorium maupun pengembangan lanjutan menggunakan transduser kedap air di sungai nyata.
+  Penelitian ini berhasil memformulasikan dan mengimplementasikan *Smart Flood Early Warning System berbasis Array 3-Sensor Spasio-Temporal (`S1` Hulu $->$ `S2` Pelimpah $->$ `S3` Dataran Hilir)* berbiaya ekonomis (±Rp 254.000) yang dikendalikan satu papan ESP32 melalui jadwal TDMA `60–150 ms` bebas *crosstalk* dan dual-transpor HTTP/MQTT. Penggabungan jaringan saraf berulang LSTM tersemat (`RMSE = 4,45` cm, $R^2 = 0,9537$, cakupan 95% PI = `94,67%`) dengan model fisika pelimpah ambang lebar, kecepatan aliran seragam Manning, dan *Time-of-Flight* celeritas empiris `S1→S2` memungkinkan sistem memproyeksikan *seberapa cepat banjir merambat di dataran* serta *sejauh apa jarak jangkauan genangan* dalam waktu eksekusi rata-rata *`0,177 ms/op`* pada peladen Go. Seluruh `17` pengujian unit otomatis backend Go serta kompilasi antarmuka Digital Twin 3D *shadcn/ui* Next.js 14 lolos `100%` tanpa galat.
 
   = Daftar Pustaka
 
@@ -249,6 +252,7 @@
   [2] Cytron Technologies, _User's Manual: HC-SR04 Ultrasonic Sensor Module_, Penang: Cytron Technologies, 2021. \
   [3] A. Suroni, _Buku Ajar Pemrograman Sistem Tertanam dan Aplikasi Internet of Things_, Surabaya: Unesa University Press, 2024. \
   [4] K. Ashton, "That 'Internet of Things' Thing," _RFID Journal_, vol. 22, no. 7, pp. 97–114, 2009. \
+  [5] R. Faludi, _Building Wireless Sensor Networks: with ZigBee, XBee, Arduino, and Processing_, Sebastopol: O'Reilly Media, 2011. \
   [6] A. Banks, E. Briggs, K. Borgendale, and R. Gupta, _MQTT Version 5.0 OASIS Standard_, OASIS Open, 2019. \
   [7] Vercel Inc., _Next.js App Router and React Server Components Documentation_, San Francisco: Vercel, 2024. \
   [8] R. Cabello et al., _Three.js JavaScript 3D Library Documentation_, 2024. \

@@ -86,6 +86,7 @@ export interface ForecastResponse {
 export interface SitrepResponse {
   title: string;
   alertLevel: string;
+  threatLevel?: string;
   summary: string;
   predictiveAnalysis: string;
   sopActions: string[];
