@@ -75,7 +75,7 @@ function ExecutiveHeroStatus({
     },
     WARNING: {
       title: 'Status Waspada — Air Naik Mendekati Daratan',
-      desc: `Ketinggian air di salah satu pos sungai desa mulai mendekati daratan (zona siaga 15-20 cm). Warga desa dimohon siaga.`,
+      desc: `Ketinggian air di salah satu pos sungai desa mulai mendekati daratan (zona siaga 21-25 cm). Warga desa dimohon siaga.`,
       badgeText: 'SIAGA',
       badgeClass: 'border-amber-300 text-amber-800 bg-amber-50/70',
       dotClass: 'bg-amber-500',
@@ -84,7 +84,7 @@ function ExecutiveHeroStatus({
     },
     DANGER: {
       title: 'Status Bahaya — Sirine Aktif & Air Meluap ke Daratan!',
-      desc: `Ketinggian air di salah satu sungai desa telah sejajar dengan daratan (<= 15 cm)! Sirine dan LED bahaya aktif.`,
+      desc: `Ketinggian air di salah satu sungai desa telah sejajar dengan daratan (<= 20 cm)! Air meluap dan menjalar ke pemukiman warga (jarak 1 km). Sirine dan LED bahaya aktif.`,
       badgeText: 'BAHAYA',
       badgeClass: 'border-rose-400 text-rose-800 bg-rose-50 animate-pulse',
       dotClass: 'bg-rose-500',
@@ -341,7 +341,7 @@ export default function DashboardPage() {
               PERINGATAN DINI BANJIR AKTIF — STATUS BAHAYA
             </AlertTitle>
             <AlertDescription className="text-rose-800 dark:text-rose-300 text-xs">
-              Ketinggian air di salah satu pos sungai desa terdeteksi kritis dan melewati batas daratan (&le; 15 cm). Aktuator sirine/buzzer berbunyi dan LED merah menyala. Segera amankan area pemukiman warga sekitar.
+              Ketinggian air di salah satu pos sungai desa terdeteksi kritis dan melewati batas daratan (&le; 20 cm). Air meluap dan menjalar menuju pemukiman warga desa (1 km). Aktuator sirine/buzzer berbunyi dan LED merah menyala. Segera amankan area pemukiman warga sekitar.
             </AlertDescription>
           </Alert>
         )}
@@ -424,10 +424,10 @@ export default function DashboardPage() {
                         Setiap sensor ultrasonik (Sensor A, B, C) dipasang di pos pemantauan sungai di desa masing-masing (Desa A, Desa B, Desa C) dalam satu kecamatan. Sensor membaca jarak dari atas ke permukaan air sungai.
                       </p>
                       <p>
-                        Jarak 15 cm ditetapkan sebagai batas daratan (ambang bahaya). Jika air sungai di Desa A naik hingga mencapai 15 cm dari sensor, air mulai meluap ke daratan Desa A.
+                        Jarak &le; 20 cm ditetapkan sebagai batas bibir daratan desa (ambang bahaya). Jika jarak sensor ke air &le; 20 cm, air sungai mulai meluap ke daratan dan merambat menuju pemukiman warga desa (jarak sungai ke pemukiman warga 1 km real / 100 cm maket).
                       </p>
                       <p>
-                        Sistem menghitung estimasi waktu tiba meluap (ETTF) di tiap desa secara mandiri berdasarkan laju kenaikan air lokal (Δh/Δt), serta menghitung waktu tempuh rambatan aliran air dari Desa A menuju Desa B dan Desa C.
+                        Rentang 21 - 25 cm adalah zona Siaga (Kuning), dan jarak &gt; 25 cm adalah zona Aman (Hijau). Sistem secara real-time menghitung kecepatan kenaikan air dan laju penambahan volume limpasan daratan untuk memperkirakan waktu tiba genangan di pemukiman desa serta waktu tempuh rambatan antar-pos desa (5 km).
                       </p>
                     </AccordionContent>
                   </AccordionItem>

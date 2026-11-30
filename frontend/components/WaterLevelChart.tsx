@@ -226,7 +226,7 @@ export default function WaterLevelChart({
           <div className="text-right">
             <span className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center justify-end gap-1">
               <Clock size={10} />
-              ETTF ({dangerCm.toFixed(0)} cm)
+              ETTF Daratan (&le; 20 cm)
             </span>
             <span
               className={`font-mono font-bold ${

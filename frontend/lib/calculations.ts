@@ -87,86 +87,204 @@ export function determineStatus(
 
 /**
  * Hitung status bahaya/siaga/aman berdasarkan jarak fisik sensor ke air (cm).
- * Sesuai ambang batas proyek:
- * - Jarak <= 15 cm: BAHAYA (Air sejajar / meluap ke daratan desa)
- * - Jarak 15 - 20 cm: SIAGA (Air mendekati daratan desa)
- * - Jarak > 20 cm: AMAN (Air masih dalam palung sungai)
+ * Ambang batas proyek (Update Dammar):
+ * - Jarak <= 20.0 cm : BAHAYA (Air sejajar bibir daratan desa / mulai meluap)
+ * - Jarak 20.1 - 25.0 cm: SIAGA (Air mendekati daratan desa)
+ * - Jarak > 25.0 cm : AMAN (Air masih normal di dalam palung sungai)
  */
 export function determineDistanceStatus(distanceCm: number): WaterStatus {
   if (distanceCm <= 0) return 'UNKNOWN';
-  if (distanceCm <= 15.0) return 'DANGER';
-  if (distanceCm <= 20.0) return 'WARNING';
-  return 'SAFE';
+  if (distanceCm <= 20.0) return 'DANGER'; // <= 20 cm = BAHAYA (Air sejajar daratan desa, mulai meluap)
+  if (distanceCm <= 25.0) return 'WARNING'; // 21 - 25 cm = SIAGA
+  return 'SAFE'; // > 25 cm = AMAN
 }
 
 export interface VillageFloodEstimate {
-  remainingDistanceToLandCm: number;
-  timeToSpillSeconds: number;
+  // Kondisi di bibir tanggul sungai
+  distanceCm: number;
+  remainingDistanceToLandCm: number; // sisa tebing sungai sebelum meluap (max 0, distance - 20)
+  waterLevelAboveLandCm: number; // tinggi air di atas daratan jika meluap (max 0, 20 - distance)
+  isSpilling: boolean; // true jika distance <= 20 cm (sudah meluap ke daratan)
+
+  // Penjalaran ke pemukiman desa (Jarak sungai ke desa = 100 cm di simulasi / setara 1 km di real case)
+  villageDistanceCm: number; // default 100 cm (skala maket 1 km)
+  floodFrontReachCm: number; // jarak jangkauan air saat ini di daratan menuju pemukiman [0 .. 100]
+  isVillageSubmerged: boolean; // true jika floodFrontReachCm >= villageDistanceCm
+  overlandFlowVelocityCmPerSec: number; // kecepatan jalar di daratan (real-time tergantung laju kenaikan air)
+
+  // Waktu estimasi (real-time dinamis)
+  timeToSpillSeconds: number; // waktu air mencapai bibir daratan (20 cm)
   timeToSpillLabel: string;
-  isSpilling: boolean;
+  timeToReachVillageSeconds: number; // waktu air sampai ke pemukiman warga desa (100 cm)
+  timeToReachVillageLabel: string;
+
+  // Status dan label ringkas
   status: WaterStatus;
+  summaryLabel: string;
 }
 
 /**
- * Menghitung estimasi waktu tiba air meluap ke daratan di pos sungai suatu desa.
- * Rumus:
- *   Sisa Jarak = Jarak Sensor ke Air - Jarak Daratan (15 cm)
- *   Waktu Tiba = Sisa Jarak / Laju Kenaikan Air (cm/menit)
+ * Menghitung estimasi waktu tiba air meluap ke daratan dan waktu rambat sampai ke pemukiman desa.
+ * 
+ * Parameter:
+ * - distanceCm: Jarak bacaan sensor HC-SR04 ke permukaan air (cm)
+ * - dangerThresholdDistCm: Ambang bahaya daratan desa (default 20.0 cm)
+ * - rateOfRiseCmPerMin: Laju kenaikan air lokal (cm/menit)
+ * - riverToVillageDistCm: Jarak sungai ke pemukiman desa (default 100.0 cm = 1 km real)
  */
 export function calculateVillageFloodEstimate(
   distanceCm: number,
-  dangerThresholdDistCm: number = 15.0,
+  dangerThresholdDistCm: number = 20.0,
   rateOfRiseCmPerMin: number = 0,
+  riverToVillageDistCm: number = 100.0,
 ): VillageFloodEstimate {
   if (!distanceCm || distanceCm <= 0) {
     return {
+      distanceCm: 0,
       remainingDistanceToLandCm: 0,
+      waterLevelAboveLandCm: 0,
+      isSpilling: false,
+      villageDistanceCm: riverToVillageDistCm,
+      floodFrontReachCm: 0,
+      isVillageSubmerged: false,
+      overlandFlowVelocityCmPerSec: 0,
       timeToSpillSeconds: -1,
       timeToSpillLabel: 'Menunggu Sensor',
-      isSpilling: false,
+      timeToReachVillageSeconds: -1,
+      timeToReachVillageLabel: 'Menunggu Sensor',
       status: 'UNKNOWN',
+      summaryLabel: 'Sensor Belum Terbaca',
     };
   }
 
-  const remainingDistanceToLandCm = parseFloat(Math.max(0, distanceCm - dangerThresholdDistCm).toFixed(1));
   const status = determineDistanceStatus(distanceCm);
+  const isSpilling = distanceCm <= dangerThresholdDistCm;
+  const remainingDistanceToLandCm = parseFloat(Math.max(0, distanceCm - dangerThresholdDistCm).toFixed(1));
+  const waterLevelAboveLandCm = parseFloat(Math.max(0, dangerThresholdDistCm - distanceCm).toFixed(1));
 
-  // Jika air sudah sejajar atau lebih tinggi dari daratan (<= 15 cm)
-  if (distanceCm <= dangerThresholdDistCm) {
+  // Kecepatan rambat aliran daratan (overland flow velocity) secara real-time dipengaruhi laju kenaikan air & tinggi limpasan
+  // Rumus hidraulika: v = v_base + k1*sqrt(h_luap) + k2*v_rise
+  const effectiveRise = Math.max(0, rateOfRiseCmPerMin);
+  const overlandVelocity = isSpilling
+    ? parseFloat((0.8 + 0.6 * Math.sqrt(Math.max(0.1, waterLevelAboveLandCm)) + 0.3 * effectiveRise).toFixed(2))
+    : parseFloat((1.0 + 0.3 * effectiveRise).toFixed(2));
+
+  // Jarak jangkauan ujung genangan air di daratan saat ini (cm dari bibir sungai ke arah desa)
+  // Semakin tinggi luapan di atas daratan dan semakin cepat air naik, jangkauan air makin mendekati desa
+  let floodFrontReachCm = 0;
+  if (isSpilling) {
+    floodFrontReachCm = Math.min(
+      riverToVillageDistCm,
+      parseFloat((waterLevelAboveLandCm * 25.0 + effectiveRise * 10.0).toFixed(1))
+    );
+  }
+  const isVillageSubmerged = isSpilling && floodFrontReachCm >= riverToVillageDistCm;
+  const remainingDistToVillage = Math.max(0, riverToVillageDistCm - floodFrontReachCm);
+
+  // KONDISI 1: AIR SUDAH MELUAP KE DARATAN (<= 20 cm)
+  if (isSpilling) {
+    const timeToSpillSeconds = 0;
+    const timeToSpillLabel = 'Sudah Meluap ke Daratan!';
+
+    if (isVillageSubmerged) {
+      return {
+        distanceCm,
+        remainingDistanceToLandCm: 0,
+        waterLevelAboveLandCm,
+        isSpilling: true,
+        villageDistanceCm: riverToVillageDistCm,
+        floodFrontReachCm,
+        isVillageSubmerged: true,
+        overlandFlowVelocityCmPerSec: overlandVelocity,
+        timeToSpillSeconds: 0,
+        timeToSpillLabel,
+        timeToReachVillageSeconds: 0,
+        timeToReachVillageLabel: 'Pemukiman Tergenang!',
+        status: 'DANGER',
+        summaryLabel: `BAHAYA: Pemukiman Tergenang (+${waterLevelAboveLandCm} cm)`,
+      };
+    }
+
+    // Air sedang menjalar di daratan menuju pemukiman desa
+    const secondsToVillage = Math.max(1, Math.round(remainingDistToVillage / overlandVelocity));
+    const labelVillage =
+      secondsToVillage < 60
+        ? `± ${secondsToVillage} detik lagi ke desa`
+        : `± ${(secondsToVillage / 60).toFixed(1)} menit lagi ke desa`;
+
     return {
+      distanceCm,
       remainingDistanceToLandCm: 0,
-      timeToSpillSeconds: 0,
-      timeToSpillLabel: 'Meluap ke Daratan',
+      waterLevelAboveLandCm,
       isSpilling: true,
+      villageDistanceCm: riverToVillageDistCm,
+      floodFrontReachCm,
+      isVillageSubmerged: false,
+      overlandFlowVelocityCmPerSec: overlandVelocity,
+      timeToSpillSeconds,
+      timeToSpillLabel,
+      timeToReachVillageSeconds: secondsToVillage,
+      timeToReachVillageLabel: labelVillage,
       status: 'DANGER',
+      summaryLabel: `Meluap! Jalar ke Desa: Sisa ${remainingDistToVillage} cm (${labelVillage})`,
     };
   }
 
-  // Jika air sedang naik
+  // KONDISI 2: AIR MASIH DI SUNGAI (> 20 cm, SIAGA / AMAN)
   if (rateOfRiseCmPerMin > 0.05) {
-    const minutes = remainingDistanceToLandCm / rateOfRiseCmPerMin;
-    const seconds = Math.round(minutes * 60);
-    const label =
-      seconds < 60
-        ? `± ${seconds} detik lagi`
-        : `± ${minutes.toFixed(1)} menit lagi`;
+    // 1. Waktu sampai air mulai meluap di bibir sungai
+    const spillMinutes = remainingDistanceToLandCm / rateOfRiseCmPerMin;
+    const timeToSpillSeconds = Math.round(spillMinutes * 60);
+    const timeToSpillLabel =
+      timeToSpillSeconds < 60
+        ? `± ${timeToSpillSeconds} detik lagi meluap`
+        : `± ${spillMinutes.toFixed(1)} menit lagi meluap`;
+
+    // 2. Waktu rambat limpasan dari bibir sungai ke pemukiman warga desa (100 cm)
+    const travelToVillageSeconds = Math.round(riverToVillageDistCm / overlandVelocity);
+
+    // 3. Total waktu hingga pemukiman desa tergenang
+    const totalVillageSeconds = timeToSpillSeconds + travelToVillageSeconds;
+    const totalVillageMinutes = totalVillageSeconds / 60;
+    const timeToReachVillageLabel =
+      totalVillageSeconds < 60
+        ? `± ${totalVillageSeconds} detik tiba di desa`
+        : `± ${totalVillageMinutes.toFixed(1)} menit tiba di desa`;
 
     return {
+      distanceCm,
       remainingDistanceToLandCm,
-      timeToSpillSeconds: seconds,
-      timeToSpillLabel: label,
+      waterLevelAboveLandCm: 0,
       isSpilling: false,
+      villageDistanceCm: riverToVillageDistCm,
+      floodFrontReachCm: 0,
+      isVillageSubmerged: false,
+      overlandFlowVelocityCmPerSec: overlandVelocity,
+      timeToSpillSeconds,
+      timeToSpillLabel,
+      timeToReachVillageSeconds: totalVillageSeconds,
+      timeToReachVillageLabel,
       status,
+      summaryLabel: `${status === 'WARNING' ? 'SIAGA' : 'AMAN'}: Meluap dlm ${timeToSpillLabel} · Tiba di Desa ${timeToReachVillageLabel}`,
     };
   }
 
   // Jika air stabil atau surut
   return {
+    distanceCm,
     remainingDistanceToLandCm,
+    waterLevelAboveLandCm: 0,
+    isSpilling: false,
+    villageDistanceCm: riverToVillageDistCm,
+    floodFrontReachCm: 0,
+    isVillageSubmerged: false,
+    overlandFlowVelocityCmPerSec: overlandVelocity,
     timeToSpillSeconds: -1,
     timeToSpillLabel: rateOfRiseCmPerMin < -0.05 ? 'Air Surut (Aman)' : 'Stabil (Aman)',
-    isSpilling: false,
+    timeToReachVillageSeconds: -1,
+    timeToReachVillageLabel: rateOfRiseCmPerMin < -0.05 ? 'Air Surut (Aman)' : 'Stabil (Aman)',
     status,
+    summaryLabel: rateOfRiseCmPerMin < -0.05 ? 'Air Surut (Aman)' : 'Stabil di Palung Sungai',
   };
 }
 

@@ -37,14 +37,26 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
   const s3Lvl = reading?.waterLevelS3Cm;
   const vol = reading?.volumeLiters;
 
-  // Hitung estimasi waktu meluap per desa (ambang bahaya 15 cm tetap)
+  // Hitung estimasi waktu meluap & tiba di pemukiman desa (ambang bahaya 20 cm, jarak desa 100 cm / 1 km real)
   const distA = reading ? (reading.distanceS1Cm || reading.distanceCm) : 0;
   const distB = reading?.distanceS2Cm ?? 0;
   const distC = reading?.distanceS3Cm ?? 0;
 
-  const estA = calculateVillageFloodEstimate(distA, 15.0, 1.2);
-  const estB = calculateVillageFloodEstimate(distB, 15.0, 0.8);
-  const estC = calculateVillageFloodEstimate(distC, 15.0, 0.5);
+  const dangerDist = config?.dangerThresholdDistCm ?? 20.0;
+  const riverToVillageDist = config?.riverToVillageDistCm ?? 100.0;
+
+  const estA = calculateVillageFloodEstimate(distA, dangerDist, 1.2, riverToVillageDist);
+  const estB = calculateVillageFloodEstimate(distB, dangerDist, 0.8, riverToVillageDist);
+  const estC = calculateVillageFloodEstimate(distC, dangerDist, 0.5, riverToVillageDist);
+
+  const getSubtext = (est: typeof estA, posName: string) => {
+    if (!reading || showInvalid) return posName;
+    if (est.isSpilling) {
+      if (est.isVillageSubmerged) return `Meluap (+${est.waterLevelAboveLandCm} cm) · Pemukiman Terendam!`;
+      return `Meluap (+${est.waterLevelAboveLandCm} cm) · ${est.timeToReachVillageLabel}`;
+    }
+    return `Sisa ${est.remainingDistanceToLandCm} cm · ${est.timeToReachVillageLabel}`;
+  };
 
   const statusLabelIndo = showInvalid
     ? isStale
@@ -69,11 +81,7 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
         status={estA.status}
         isInvalid={showInvalid}
         highlight={!showInvalid && Boolean(reading) && activeSensor === 1}
-        subtext={
-          reading && !showInvalid
-            ? `Sisa ke daratan ${estA.remainingDistanceToLandCm} cm · ${estA.timeToSpillLabel}`
-            : 'Pos Pemantauan Desa A'
-        }
+        subtext={getSubtext(estA, 'Pos Pemantauan Desa A')}
       />
 
       {/* 2. Pos Sungai Desa B */}
@@ -85,11 +93,7 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
         status={estB.status}
         isInvalid={showInvalid}
         highlight={!showInvalid && Boolean(reading) && activeSensor === 2}
-        subtext={
-          reading && !showInvalid
-            ? `Sisa ke daratan ${estB.remainingDistanceToLandCm} cm · ${estB.timeToSpillLabel}`
-            : 'Pos Pemantauan Desa B'
-        }
+        subtext={getSubtext(estB, 'Pos Pemantauan Desa B')}
       />
 
       {/* 3. Pos Sungai Desa C */}
@@ -101,11 +105,7 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
         status={estC.status}
         isInvalid={showInvalid}
         highlight={!showInvalid && Boolean(reading) && activeSensor === 3}
-        subtext={
-          reading && !showInvalid
-            ? `Sisa ke daratan ${estC.remainingDistanceToLandCm} cm · ${estC.timeToSpillLabel}`
-            : 'Pos Pemantauan Desa C'
-        }
+        subtext={getSubtext(estC, 'Pos Pemantauan Desa C')}
       />
 
       {/* 4. Kapasitas Persentase */}

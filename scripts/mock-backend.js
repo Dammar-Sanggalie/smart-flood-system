@@ -55,22 +55,21 @@ function computeWaterLevel(distCm, sensorHeight, depth) {
 }
 
 function determineStatus(distCm, cfg) {
-  const dangerDist = cfg.sensorHeightCm - (cfg.depthCm * cfg.dangerThresholdPercent / 100);
-  const warnDist = cfg.sensorHeightCm - (cfg.depthCm * cfg.warnThresholdPercent / 100);
-  if (distCm <= dangerDist) return 'DANGER';
-  if (distCm <= warnDist) return 'WARNING';
-  return 'SAFE';
+  if (distCm <= 0) return 'UNKNOWN';
+  if (distCm <= 20.0) return 'DANGER';  // <= 20 cm = BAHAYA (Air sejajar daratan desa, mulai meluap)
+  if (distCm <= 25.0) return 'WARNING'; // 20.1 - 25 cm = SIAGA
+  return 'SAFE';                        // > 25 cm = AMAN
 }
 
 function updateSimulation() {
   if (appMode !== 'demo') return;
   simStep += 1;
 
-  // Generate a realistic oscillating water level between 12cm and 24cm distance
-  // (covering SAFE > 20cm, WARNING 15-20cm, and DANGER <= 15cm)
+  // Generate a realistic oscillating water level between 14cm and 29cm distance
+  // (covering SAFE > 25cm, WARNING 21-25cm, and DANGER <= 20cm)
   const angle = simStep * 0.12;
-  const targetDist = 18.0 + 6.0 * Math.sin(angle);
-  const clampedDist = parseFloat(Math.max(12.0, Math.min(26.0, targetDist)).toFixed(1));
+  const targetDist = 22.0 + 7.0 * Math.sin(angle);
+  const clampedDist = parseFloat(Math.max(14.0, Math.min(29.0, targetDist)).toFixed(1));
 
   const wl1 = parseFloat(computeWaterLevel(clampedDist, tankConfig.sensorHeightCm, tankConfig.depthCm).toFixed(1));
   const fill = parseFloat(((wl1 / tankConfig.depthCm) * 100).toFixed(1));
@@ -329,52 +328,82 @@ const server = http.createServer((req, res) => {
     if (!currentReading) {
       return sendJson(res, 200, true, null);
     }
-    const dangerDist = 15.0; // Ambang batas daratan (15 cm dari sensor)
-    const warnDist = 20.0;   // Ambang siaga (20 cm dari sensor)
+    const dangerDist = 20.0; // Ambang batas daratan (<= 20 cm dari sensor = BAHAYA / Air sejajar daratan)
+    const warnDist = 25.0;   // Ambang siaga (20.1 - 25 cm dari sensor = SIAGA)
+    const riverToVillageDist = 100.0; // Jarak sungai ke pemukiman warga = 100 cm (setara 1 km real)
 
-    const distA = currentReading.distanceS1Cm || currentReading.distanceCm || 20.0;
-    const distB = currentReading.distanceS2Cm || 25.0;
+    const distA = currentReading.distanceS1Cm || currentReading.distanceCm || 24.0;
+    const distB = currentReading.distanceS2Cm || 26.0;
     const distC = currentReading.distanceS3Cm || 28.0;
 
     const rateA = 1.2; // Laju kenaikan air cm/menit
     const rateB = 0.8;
     const rateC = 0.5;
 
-    // Hitung ETTF Desa A
-    const remA = Math.max(0, distA - dangerDist);
-    const ettfASec = distA <= dangerDist ? 0 : Math.round((remA / Math.max(0.1, rateA)) * 60);
-    const ettfALabel = distA <= dangerDist ? 'Meluap ke Daratan' : `± ${Math.max(1, Math.round(ettfASec / 60))} menit lagi`;
+    // Helper hitung estimasi per desa
+    function calcVillageEst(dist, rate) {
+      const isSpill = dist <= dangerDist;
+      const remLand = Math.max(0, dist - dangerDist);
+      const headAboveLand = Math.max(0, dangerDist - dist);
+      const overlandV = isSpill ? (0.8 + 0.6 * Math.sqrt(Math.max(0.1, headAboveLand)) + 0.3 * Math.max(0, rate)) : (1.0 + 0.3 * Math.max(0, rate));
+      const reachLand = isSpill ? Math.min(riverToVillageDist, Math.round(headAboveLand * 25.0 + Math.max(0, rate) * 10.0)) : 0;
+      const isSubmerged = isSpill && reachLand >= riverToVillageDist;
 
-    // Hitung ETTF Desa B
-    const remB = Math.max(0, distB - dangerDist);
-    const ettfBSec = distB <= dangerDist ? 0 : Math.round((remB / Math.max(0.1, rateB)) * 60);
-    const ettfBLabel = distB <= dangerDist ? 'Meluap ke Daratan' : `± ${Math.max(1, Math.round(ettfBSec / 60))} menit lagi`;
+      let ettfSec = 0;
+      let ettfLabel = '';
+      let toVillageSec = 0;
+      let toVillageLabel = '';
 
-    // Hitung ETTF Desa C
-    const remC = Math.max(0, distC - dangerDist);
-    const ettfCSec = distC <= dangerDist ? 0 : Math.round((remC / Math.max(0.1, rateC)) * 60);
-    const ettfCLabel = distC <= dangerDist ? 'Meluap ke Daratan' : `± ${Math.max(1, Math.round(ettfCSec / 60))} menit lagi`;
+      if (isSpill) {
+        ettfSec = 0;
+        ettfLabel = 'Sudah Meluap ke Daratan!';
+        if (isSubmerged) {
+          toVillageSec = 0;
+          toVillageLabel = 'Pemukiman Tergenang!';
+        } else {
+          const remToVill = Math.max(0, riverToVillageDist - reachLand);
+          toVillageSec = Math.max(1, Math.round(remToVill / overlandV));
+          toVillageLabel = toVillageSec < 60 ? `± ${toVillageSec} detik lagi ke desa` : `± ${(toVillageSec / 60).toFixed(1)} menit lagi ke desa`;
+        }
+      } else {
+        const spillMin = remLand / Math.max(0.1, rate);
+        ettfSec = Math.round(spillMin * 60);
+        ettfLabel = ettfSec < 60 ? `± ${ettfSec} dtk meluap` : `± ${spillMin.toFixed(1)} mnt meluap`;
 
-    // Waktu rambat gelombang antar desa
+        const travelVillSec = Math.round(riverToVillageDist / overlandV);
+        toVillageSec = ettfSec + travelVillSec;
+        toVillageLabel = toVillageSec < 60 ? `± ${toVillageSec} dtk ke desa` : `± ${(toVillageSec / 60).toFixed(1)} mnt ke desa`;
+      }
+
+      return { isSpill, remLand, headAboveLand, reachLand, isSubmerged, overlandV, ettfSec, ettfLabel, toVillageSec, toVillageLabel };
+    }
+
+    const estA = calcVillageEst(distA, rateA);
+    const estB = calcVillageEst(distB, rateB);
+    const estC = calcVillageEst(distC, rateC);
+
+    // Waktu rambat gelombang antar desa (skala maket)
     const dist12 = tankConfig.distanceS1ToS2Cm || 40;
     const dist23 = tankConfig.distanceS2ToS3Cm || 50;
     const waveSpeedCmS = 25.0; // Kecepatan aliran sungai ~25 cm/s
     const travelTimeAToB = Math.round(dist12 / waveSpeedCmS);
     const travelTimeBToC = Math.round(dist23 / waveSpeedCmS);
 
-    const isSpillA = distA <= dangerDist;
-    const isSpillB = distB <= dangerDist;
-    const isSpillC = distC <= dangerDist;
+    const isSpillA = estA.isSpill;
+    const isSpillB = estB.isSpill;
+    const isSpillC = estC.isSpill;
 
     let reachStatus = 'Seluruh Pos Sungai Desa Terkendali';
-    if (isSpillA && isSpillB && isSpillC) {
-      reachStatus = 'BAHAYA: Seluruh Pos Desa (A, B, C) Meluap!';
+    if (estA.isSubmerged || estB.isSubmerged || estC.isSubmerged) {
+      reachStatus = 'BAHAYA KRITIS: Pemukiman Warga Mulai Terendam!';
+    } else if (isSpillA && isSpillB && isSpillC) {
+      reachStatus = 'BAHAYA: Seluruh Pos Desa (A, B, C) Meluap ke Daratan!';
     } else if (isSpillA && isSpillB) {
-      reachStatus = 'BAHAYA: Desa A & B Meluap! Menuju Desa C';
+      reachStatus = 'BAHAYA: Desa A & B Meluap! Menjalar ke Pemukiman';
     } else if (isSpillA) {
-      reachStatus = 'Desa A Meluap! Gelombang Mengalir ke Desa B';
+      reachStatus = 'Desa A Meluap! Aliran Merambat ke Pemukiman & Desa B';
     } else if (distA <= warnDist) {
-      reachStatus = 'Waspada: Air Sungai Desa A Mendekati Daratan';
+      reachStatus = 'Waspada: Air Sungai Desa A Mendekati Daratan (Siaga)';
     }
 
     return sendJson(res, 200, true, {
@@ -423,14 +452,23 @@ const server = http.createServer((req, res) => {
         etaS2ToS3Seconds: travelTimeBToC,
         etaS2Label: ettfBLabel,
         etaS3Label: ettfCLabel,
-        ettfDesaASeconds: ettfASec,
-        ettfDesaALabel: ettfALabel,
-        ettfDesaBSeconds: ettfBSec,
-        ettfDesaBLabel: ettfBLabel,
-        ettfDesaCSeconds: ettfCSec,
-        ettfDesaCLabel: ettfCLabel,
+        ettfDesaASeconds: estA.ettfSec,
+        ettfDesaALabel: estA.ettfLabel,
+        ettfDesaBSeconds: estB.ettfSec,
+        ettfDesaBLabel: estB.ettfLabel,
+        ettfDesaCSeconds: estC.ettfSec,
+        ettfDesaCLabel: estC.ettfLabel,
+        timeToVillageASeconds: estA.toVillageSec,
+        timeToVillageALabel: estA.toVillageLabel,
+        timeToVillageBSeconds: estB.toVillageSec,
+        timeToVillageBLabel: estB.toVillageLabel,
+        timeToVillageCSeconds: estC.toVillageSec,
+        timeToVillageCLabel: estC.toVillageLabel,
         travelTimeAToBSeconds: travelTimeAToB,
         travelTimeBToCSeconds: travelTimeBToC,
+        dangerThresholdDistCm: dangerDist,
+        warnThresholdDistCm: warnDist,
+        riverToVillageDistCm: riverToVillageDist,
         zoneReachStatus: reachStatus,
         currentS2LevelCm: currentReading.waterLevelS2Cm,
         currentS3LevelCm: currentReading.waterLevelS3Cm,

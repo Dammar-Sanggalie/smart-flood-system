@@ -53,7 +53,7 @@ func Load() *Config {
 		DefaultTankWidth:       getEnvFloat("DEFAULT_TANK_WIDTH", 50.0),
 		DefaultTankDepth:       getEnvFloat("DEFAULT_TANK_DEPTH", 100.0),
 		DefaultSensorHeight:    getEnvFloat("DEFAULT_SENSOR_HEIGHT", 100.0),
-		DefaultWarnThreshold:   getEnvFloat("DEFAULT_WARN_THRESHOLD", 60.0),
+		DefaultWarnThreshold:   getEnvFloat("DEFAULT_WARN_THRESHOLD", 75.0),
 		DefaultDangerThreshold: getEnvFloat("DEFAULT_DANGER_THRESHOLD", 80.0),
 		DefaultStaleTimeout:    getEnvInt("DEFAULT_STALE_TIMEOUT", 30),
 	}

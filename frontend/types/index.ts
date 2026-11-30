@@ -65,8 +65,18 @@ export interface SpatialForecast {
   ettfDesaBLabel?: string;
   ettfDesaCSeconds?: number;
   ettfDesaCLabel?: string;
+  timeToVillageASeconds?: number;
+  timeToVillageALabel?: string;
+  timeToVillageBSeconds?: number;
+  timeToVillageBLabel?: string;
+  timeToVillageCSeconds?: number;
+  timeToVillageCLabel?: string;
   travelTimeAToBSeconds?: number;
   travelTimeBToCSeconds?: number;
+  dangerThresholdDistCm?: number;
+  warnThresholdDistCm?: number;
+  riverToVillageDistCm?: number;
+  distanceBetweenSensorsKm?: number;
 }
 
 export interface ForecastResponse {
@@ -161,6 +171,10 @@ export interface TankConfig {
   manningN?: number;
   warnThresholdPercent: number;
   dangerThresholdPercent: number;
+  dangerThresholdDistCm?: number;
+  warnThresholdDistCm?: number;
+  riverToVillageDistCm?: number;
+  distanceBetweenSensorsKm?: number;
   staleTimeoutSeconds: number;
 }
 

@@ -23,12 +23,12 @@ const int LED_MERAH_2 = 33; // Merah Tengah
 const int LED_MERAH_3 = 32; // Merah Kanan
 const int BUZZER_PIN  = 14;
 
-// ── LOGIKA JARAK WADAH (cm udara dari sensor ke muka air) ───────────────────
-// > 20.0 cm        = Hijau (AMAN, Buzzer OFF)
-// 15.0 - 20.0 cm   = Kuning (SIAGA)
-// <= 15.0 cm       = Merah + Buzzer ON (BAHAYA / AIR SEJAJAR DARATAN)
-const float JARAK_BAHAYA = 15.0; // Jarak sensor ke daratan/bibir wadah (Banjir)
-const float JARAK_SIAGA  = 20.0; // Jarak sensor ambang batas siaga kuning
+// ── LOGIKA JARAK POS SUNGAI DESA (cm udara dari sensor ke muka air) ─────────
+// > 25.0 cm        = Hijau (AMAN, Buzzer OFF)
+// 21.0 - 25.0 cm   = Kuning (SIAGA)
+// <= 20.0 cm       = Merah + Buzzer ON (BAHAYA / AIR SEJAJAR DARATAN DESA)
+const float JARAK_BAHAYA = 20.0; // Jarak sensor ke daratan desa (&le; 20 cm = Banjir/Meluap)
+const float JARAK_SIAGA  = 25.0; // Jarak sensor ambang batas siaga kuning (21 - 25 cm)
 
 // ── INTERVAL WAKTU (NON-BLOCKING & TDMA ANTI-CROSSTALK) ─────────────────────
 const unsigned long SENSOR_STEP_INTERVAL    = 150;   // Baca bergantian tiap 150 ms (siklus 450 ms)

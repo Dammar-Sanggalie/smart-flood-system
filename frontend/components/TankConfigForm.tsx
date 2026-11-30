@@ -144,7 +144,7 @@ export default function TankConfigForm({
     }
   };
 
-  const presetMaketDaratan15cm: TankConfig = {
+  const presetMaketDaratan20cm: TankConfig = {
     lengthCm: 35,
     widthCm: 25,
     depthCm: 30,
@@ -153,12 +153,12 @@ export default function TankConfigForm({
     sensorHeightS3Cm: 30,
     distanceS1ToS2Cm: 20,
     distanceS2ToS3Cm: 30,
-    spillwayCrestPercent: 50,
+    spillwayCrestPercent: 33.3, // 10 cm dari dasar = 20 cm dari sensor (Bahaya)
     floodplainWidthCm: 25,
     channelSlope: 0.008,
     manningN: 0.025,
-    warnThresholdPercent: 33.3,
-    dangerThresholdPercent: 50.0,
+    warnThresholdPercent: 16.7, // 5 cm dari dasar = 25 cm dari sensor (Siaga)
+    dangerThresholdPercent: 33.3, // 10 cm dari dasar = 20 cm dari sensor (Bahaya / Sejajar Daratan)
     staleTimeoutSeconds: 30,
   };
 
@@ -258,14 +258,14 @@ export default function TankConfigForm({
           <Button
             type="button"
             variant="outline"
-            onClick={() => applyPreset(presetMaketDaratan15cm)}
+            onClick={() => applyPreset(presetMaketDaratan20cm)}
             disabled={disabled}
             className="justify-start h-auto py-2.5 px-3 border-sky-200 bg-sky-50/50 hover:bg-sky-50 hover:border-sky-300 text-left"
           >
             <div>
-              <p className="font-bold text-xs text-sky-900">Preset Maket Daratan (15 cm)</p>
+              <p className="font-bold text-xs text-sky-900">Preset Maket Daratan Desa (&le; 20 cm)</p>
               <p className="text-[11px] text-sky-700 mt-0.5">
-                Kedalaman 30cm · Tanggul 15cm · Jarak S1→S2 20cm
+                Kedalaman 30cm · Tanggul 20cm · Siaga 25cm · Sungai ke Desa 1km
               </p>
             </div>
           </Button>

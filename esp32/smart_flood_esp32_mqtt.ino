@@ -25,8 +25,8 @@ const int BUZZER_PIN  = 14; // Bunyi jika minimal 1 wadah BAHAYA
 
 // ── AMBANG BATAS JARAK AIR (cm dari sensor ke air) ─
 // Nilai ini sekarang DINAMIS (bisa diubah dari Web Dashboard secara instan)
-float JARAK_BAHAYA = 10.0; // Default: <= 10.0 cm = BAHAYA (Air Sangat Tinggi)
-float JARAK_SIAGA  = 15.0; // Default: 10.1 - 15.0 cm = SIAGA
+float JARAK_BAHAYA = 20.0; // Default: <= 20.0 cm = BAHAYA (Air Sejajar Daratan / Meluap)
+float JARAK_SIAGA  = 25.0; // Default: 20.1 - 25.0 cm = SIAGA (21 - 25 cm)
 
 // ── INTERVAL WAKTU (SUPER CEPAT & RESPONSIF) ───────
 const unsigned long SENSOR_STEP_INTERVAL   = 60;  // Baca bergantian tiap 60ms (Total 1 siklus cuma 180ms!)

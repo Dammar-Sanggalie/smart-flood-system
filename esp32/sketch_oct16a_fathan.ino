@@ -23,9 +23,9 @@ const int LED_MERAH_2 = 33; // Merah Tengah
 const int LED_MERAH_3 = 32; // Merah Kanan
 const int BUZZER_PIN  = 14;
 
-// Logika Jarak Wadah (Telah disesuaikan: > 20cm Aman, 15-20cm Siaga, <= 15cm Bahaya)
-const float JARAK_BAHAYA = 15.0; // <= 15.0 cm = Merah + Buzzer (Bahaya)
-const float JARAK_SIAGA  = 20.0; // 15.1 - 20.0 cm = Kuning (Siaga)
+// Logika Jarak Pos Sungai Desa (> 25cm Aman, 21-25cm Siaga, <= 20cm Bahaya)
+const float JARAK_BAHAYA = 20.0; // <= 20.0 cm = Merah + Buzzer (Bahaya / Sejajar Daratan)
+const float JARAK_SIAGA  = 25.0; // 20.1 - 25.0 cm = Kuning (Siaga)
 
 // Interval waktu (Non-blocking)
 const unsigned long SENSOR_STEP_INTERVAL   = 150; // Baca bergantian tiap 150ms
