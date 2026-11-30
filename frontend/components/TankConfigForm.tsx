@@ -293,7 +293,7 @@ export default function TankConfigForm({
       <div className="space-y-3">
         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
           <Sliders size={13} className="text-sky-500" />
-          Dimensi Wadah &amp; Ketinggian Sensor
+          Dimensi Penampang &amp; Ketinggian Sensor
         </h4>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
           <FieldInput
@@ -397,23 +397,25 @@ export default function TankConfigForm({
       {/* Jarak Antar Sensor & Parameter Manning */}
       <div className="space-y-3">
         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          Parameter Jangkauan Spasial 3-Sensor
+          Jarak Antar-Pos Sungai Desa &amp; Parameter Aliran
         </h4>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
           <FieldInput
-            label="Jarak S1 ke S2"
+            label="Jarak Desa A ke B"
             name="distanceS1ToS2Cm"
             value={formValues.distanceS1ToS2Cm ?? 40}
             unit="cm"
+            hint="S1 → S2"
             onChange={handleChange}
             min={5}
             max={500}
           />
           <FieldInput
-            label="Jarak S2 ke S3"
+            label="Jarak Desa B ke C"
             name="distanceS2ToS3Cm"
             value={formValues.distanceS2ToS3Cm ?? 50}
             unit="cm"
+            hint="S2 → S3"
             onChange={handleChange}
             min={5}
             max={500}

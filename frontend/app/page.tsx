@@ -66,7 +66,7 @@ function ExecutiveHeroStatus({
   const statusConfig = {
     SAFE: {
       title: 'Status Normal — Terkendali',
-      desc: `Ketinggian air di Hulu A (${s1Lvl.toFixed(1)} cm) di bawah ambang batas aman. Seluruh sekat beroperasi normal.`,
+      desc: `Ketinggian air di seluruh pos sungai (Desa A, B, C) berada di bawah ambang daratan (${s1Lvl.toFixed(1)} cm). Kondisi aman terkendali.`,
       badgeText: 'AMAN',
       badgeClass: 'border-emerald-300 text-emerald-800 bg-emerald-50/70',
       dotClass: 'bg-emerald-500',
@@ -74,8 +74,8 @@ function ExecutiveHeroStatus({
       iconClass: 'text-emerald-600',
     },
     WARNING: {
-      title: 'Status Waspada — Air Naik',
-      desc: `Ketinggian air melampaui batas siaga atau mulai mengisi wadah pelimpah B (${s2Lvl.toFixed(1)} cm).`,
+      title: 'Status Waspada — Air Naik Mendekati Daratan',
+      desc: `Ketinggian air di salah satu pos sungai desa mulai mendekati daratan (zona siaga 15-20 cm). Warga desa dimohon siaga.`,
       badgeText: 'SIAGA',
       badgeClass: 'border-amber-300 text-amber-800 bg-amber-50/70',
       dotClass: 'bg-amber-500',
@@ -83,8 +83,8 @@ function ExecutiveHeroStatus({
       iconClass: 'text-amber-600',
     },
     DANGER: {
-      title: 'Status Bahaya — Sirine & LED Aktif!',
-      desc: `Ketinggian air melewati batas kritis. Aktuator berbunyi dan berisiko meluap ke dataran sekitar!`,
+      title: 'Status Bahaya — Sirine Aktif & Air Meluap ke Daratan!',
+      desc: `Ketinggian air di salah satu sungai desa telah sejajar dengan daratan (<= 15 cm)! Sirine dan LED bahaya aktif.`,
       badgeText: 'BAHAYA',
       badgeClass: 'border-rose-400 text-rose-800 bg-rose-50 animate-pulse',
       dotClass: 'bg-rose-500',
@@ -154,19 +154,19 @@ function ExecutiveHeroStatus({
           {reading && !isInvalid && !isStale && (
             <div className="flex items-center gap-2.5 flex-wrap shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-border/40">
               <div className="px-2.5 py-1.5 rounded-md bg-muted/40 border border-border/50 text-right min-w-[80px]">
-                <span className="text-[10px] font-medium text-muted-foreground block">Wadah A (Hulu)</span>
+                <span className="text-[10px] font-medium text-muted-foreground block">Pos Desa A</span>
                 <span className="font-mono text-sm font-bold text-foreground tabular-nums">
                   {s1Lvl.toFixed(1)} <span className="text-[10px] font-normal text-muted-foreground">cm</span>
                 </span>
               </div>
               <div className="px-2.5 py-1.5 rounded-md bg-muted/40 border border-border/50 text-right min-w-[80px]">
-                <span className="text-[10px] font-medium text-muted-foreground block">Wadah B (Pelimpah)</span>
+                <span className="text-[10px] font-medium text-muted-foreground block">Pos Desa B</span>
                 <span className="font-mono text-sm font-bold text-foreground tabular-nums">
                   {s2Lvl.toFixed(1)} <span className="text-[10px] font-normal text-muted-foreground">cm</span>
                 </span>
               </div>
               <div className="px-2.5 py-1.5 rounded-md bg-muted/40 border border-border/50 text-right min-w-[80px]">
-                <span className="text-[10px] font-medium text-muted-foreground block">Wadah C (Hilir)</span>
+                <span className="text-[10px] font-medium text-muted-foreground block">Pos Desa C</span>
                 <span className="font-mono text-sm font-bold text-foreground tabular-nums">
                   {s3Lvl.toFixed(1)} <span className="text-[10px] font-normal text-muted-foreground">cm</span>
                 </span>
@@ -178,7 +178,7 @@ function ExecutiveHeroStatus({
         {reading && !isInvalid && !isStale && (
           <div className="pt-3 border-t border-border/40 space-y-1.5">
             <div className="flex items-center justify-between text-[11px] text-muted-foreground font-mono">
-              <span>Tampungan Hulu A</span>
+              <span>Kapasitas Aliran Pos Desa A</span>
               <span className="font-semibold text-foreground">{fillPct.toFixed(1)}% Kapasitas</span>
             </div>
             <Progress value={Math.min(Math.max(fillPct, 0), 100)} className="h-1.5 bg-muted" />
@@ -341,7 +341,7 @@ export default function DashboardPage() {
               PERINGATAN DINI BANJIR AKTIF — STATUS BAHAYA
             </AlertTitle>
             <AlertDescription className="text-rose-800 dark:text-rose-300 text-xs">
-              Ketinggian air pada salah satu wadah terdeteksi kritis dan melewati ambang batas aman. Aktuator sirine/buzzer berbunyi dan LED merah menyala. Segera periksa tanggul dan amankan area dataran sekitar.
+              Ketinggian air di salah satu pos sungai desa terdeteksi kritis dan melewati batas daratan (&le; 15 cm). Aktuator sirine/buzzer berbunyi dan LED merah menyala. Segera amankan area pemukiman warga sekitar.
             </AlertDescription>
           </Alert>
         )}
@@ -417,14 +417,17 @@ export default function DashboardPage() {
 
                   <AccordionItem value="kalibrasi-dataran">
                     <AccordionTrigger className="text-xs font-semibold">
-                      Logika Kalibrasi Ketinggian Dataran &amp; Jarak Sensor
+                      Logika Pemantauan 3 Pos Sungai Desa &amp; Kalibrasi Daratan
                     </AccordionTrigger>
                     <AccordionContent className="text-xs text-muted-foreground space-y-2">
                       <p>
-                        Sensor ultrasonik HC-SR04 dipasang di bibir atas akuarium menghadap permukaan air. Jarak baca sensor (misal 10 cm) mengindikasikan sisa ruang kosong. Semakin kecil angkanya, air semakin naik menuju bibir dataran.
+                        Setiap sensor ultrasonik (Sensor A, B, C) dipasang di pos pemantauan sungai di desa masing-masing (Desa A, Desa B, Desa C) dalam satu kecamatan. Sensor membaca jarak dari atas ke permukaan air sungai.
                       </p>
                       <p>
-                        Ketika air mencapai jarak 0 cm dari bibir dataran, air mulai meluap ke daratan dengan laju debit Q = A x v (kecepatan Manning) dan membentuk radius sebaran luapan air R.
+                        Jarak 15 cm ditetapkan sebagai batas daratan (ambang bahaya). Jika air sungai di Desa A naik hingga mencapai 15 cm dari sensor, air mulai meluap ke daratan Desa A.
+                      </p>
+                      <p>
+                        Sistem menghitung estimasi waktu tiba meluap (ETTF) di tiap desa secara mandiri berdasarkan laju kenaikan air lokal (Δh/Δt), serta menghitung waktu tempuh rambatan aliran air dari Desa A menuju Desa B dan Desa C.
                       </p>
                     </AccordionContent>
                   </AccordionItem>

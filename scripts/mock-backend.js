@@ -324,27 +324,70 @@ const server = http.createServer((req, res) => {
     }
   }
 
-  // 7. Forecast & Spatial Runout
+  // 7. Forecast & Spatial Runout — Multi-Village River Stations
   if (pathname === '/api/forecast') {
     if (!currentReading) {
       return sendJson(res, 200, true, null);
     }
-    const isSpill = currentReading.calculatedStatus === 'DANGER';
-    const dist12 = tankConfig.distanceS1ToS2Cm || 20;
-    const dist23 = tankConfig.distanceS2ToS3Cm || 30;
-    const totalReach = dist12 + dist23;
+    const dangerDist = 15.0; // Ambang batas daratan (15 cm dari sensor)
+    const warnDist = 20.0;   // Ambang siaga (20 cm dari sensor)
+
+    const distA = currentReading.distanceS1Cm || currentReading.distanceCm || 20.0;
+    const distB = currentReading.distanceS2Cm || 25.0;
+    const distC = currentReading.distanceS3Cm || 28.0;
+
+    const rateA = 1.2; // Laju kenaikan air cm/menit
+    const rateB = 0.8;
+    const rateC = 0.5;
+
+    // Hitung ETTF Desa A
+    const remA = Math.max(0, distA - dangerDist);
+    const ettfASec = distA <= dangerDist ? 0 : Math.round((remA / Math.max(0.1, rateA)) * 60);
+    const ettfALabel = distA <= dangerDist ? 'Meluap ke Daratan' : `± ${Math.max(1, Math.round(ettfASec / 60))} menit lagi`;
+
+    // Hitung ETTF Desa B
+    const remB = Math.max(0, distB - dangerDist);
+    const ettfBSec = distB <= dangerDist ? 0 : Math.round((remB / Math.max(0.1, rateB)) * 60);
+    const ettfBLabel = distB <= dangerDist ? 'Meluap ke Daratan' : `± ${Math.max(1, Math.round(ettfBSec / 60))} menit lagi`;
+
+    // Hitung ETTF Desa C
+    const remC = Math.max(0, distC - dangerDist);
+    const ettfCSec = distC <= dangerDist ? 0 : Math.round((remC / Math.max(0.1, rateC)) * 60);
+    const ettfCLabel = distC <= dangerDist ? 'Meluap ke Daratan' : `± ${Math.max(1, Math.round(ettfCSec / 60))} menit lagi`;
+
+    // Waktu rambat gelombang antar desa
+    const dist12 = tankConfig.distanceS1ToS2Cm || 40;
+    const dist23 = tankConfig.distanceS2ToS3Cm || 50;
+    const waveSpeedCmS = 25.0; // Kecepatan aliran sungai ~25 cm/s
+    const travelTimeAToB = Math.round(dist12 / waveSpeedCmS);
+    const travelTimeBToC = Math.round(dist23 / waveSpeedCmS);
+
+    const isSpillA = distA <= dangerDist;
+    const isSpillB = distB <= dangerDist;
+    const isSpillC = distC <= dangerDist;
+
+    let reachStatus = 'Seluruh Pos Sungai Desa Terkendali';
+    if (isSpillA && isSpillB && isSpillC) {
+      reachStatus = 'BAHAYA: Seluruh Pos Desa (A, B, C) Meluap!';
+    } else if (isSpillA && isSpillB) {
+      reachStatus = 'BAHAYA: Desa A & B Meluap! Menuju Desa C';
+    } else if (isSpillA) {
+      reachStatus = 'Desa A Meluap! Gelombang Mengalir ke Desa B';
+    } else if (distA <= warnDist) {
+      reachStatus = 'Waspada: Air Sungai Desa A Mendekati Daratan';
+    }
 
     return sendJson(res, 200, true, {
       currentLevelCm: currentReading.waterLevelCm,
-      rateOfRiseCmPerMin: isSpill ? 4.2 : 0.8,
-      dangerThresholdCm: tankConfig.sensorHeightCm - 15.0,
-      ettfSeconds: isSpill ? 0 : 36,
-      ettfLabel: isSpill ? 'SEDANG MELUAP' : '36 detik',
-      willFlood: isSpill,
-      horizon8StepCm: currentReading.waterLevelCm + 1.2,
-      horizon15StepCm: currentReading.waterLevelCm + 2.5,
-      horizon30StepCm: currentReading.waterLevelCm + 4.0,
-      trendDirection: isSpill ? 'RISING' : 'STABLE',
+      rateOfRiseCmPerMin: rateA,
+      dangerThresholdCm: tankConfig.sensorHeightCm - dangerDist,
+      ettfSeconds: ettfASec,
+      ettfLabel: ettfALabel,
+      willFlood: isSpillA,
+      horizon8StepCm: currentReading.waterLevelCm + 0.8,
+      horizon15StepCm: currentReading.waterLevelCm + 1.5,
+      horizon30StepCm: currentReading.waterLevelCm + 2.8,
+      trendDirection: rateA > 0.05 ? 'RISING' : 'STABLE',
       sampleCountUsed: 30,
       modelArchitecture: 'LSTM-PureNumPy (30->30)',
       testRmse: 0.042,
@@ -356,31 +399,39 @@ const server = http.createServer((req, res) => {
         { offsetSeconds: 2, predictedLevelCm: currentReading.waterLevelCm + 0.3, predictedStatus: currentReading.calculatedStatus, excessHeadCm: 0 },
         { offsetSeconds: 4, predictedLevelCm: currentReading.waterLevelCm + 0.6, predictedStatus: currentReading.calculatedStatus, excessHeadCm: 0 },
         { offsetSeconds: 8, predictedLevelCm: currentReading.waterLevelCm + 1.2, predictedStatus: currentReading.calculatedStatus, excessHeadCm: 0 },
-        { offsetSeconds: 15, predictedLevelCm: currentReading.waterLevelCm + 2.4, predictedStatus: 'DANGER', excessHeadCm: isSpill ? 2.0 : 0 },
+        { offsetSeconds: 15, predictedLevelCm: currentReading.waterLevelCm + 2.4, predictedStatus: 'DANGER', excessHeadCm: isSpillA ? 2.0 : 0 },
       ],
       spatial: {
-        crestHeightCm: 15.0,
-        currentExcessHeadCm: isSpill ? Math.max(0, 15.0 - currentReading.distanceCm) : 0,
-        predictedPeakHeadCm: isSpill ? 3.5 : 0,
-        waveVelocityCmPerSec: isSpill ? 2.4 : 0,
-        waveVelocityMPerSec: isSpill ? 0.024 : 0,
-        observedCelerityCmPerSec: isSpill ? 2.2 : 0,
-        celerityCorrelation: 0.94,
-        estimatedRunoutCm: isSpill ? 28.5 : 0,
-        estimatedRunoutMeters: isSpill ? 0.285 : 0,
-        maxHorizonRunoutCm: 50.0,
-        totalReachCm: totalReach,
-        spilloverFlowLitersPerSec: isSpill ? 0.45 : 0,
-        sheetDepthCm: isSpill ? 1.2 : 0,
-        spilloverActive: isSpill,
-        spilloverWillOccur: isSpill,
-        spilloverEtaSeconds: isSpill ? 0 : 36,
-        spilloverEtaLabel: isSpill ? 'MELUAP SEKARANG' : '36 detik',
-        etaS1ToS2Seconds: isSpill ? 0 : 8,
-        etaS2ToS3Seconds: isSpill ? 0 : 21,
-        etaS2Label: isSpill ? 'Limpasan Aktif' : 'Aman',
-        etaS3Label: isSpill ? 'Tergenang (12 dtk lalu)' : 'Aman',
-        zoneReachStatus: isSpill ? 'MENJANGKAU DATARAN HILIR (S3)' : 'TERKENDALI DI HULU (S1)',
+        crestHeightCm: dangerDist,
+        currentExcessHeadCm: isSpillA ? Math.max(0, dangerDist - distA) : 0,
+        predictedPeakHeadCm: isSpillA ? 3.5 : 0,
+        waveVelocityCmPerSec: waveSpeedCmS,
+        waveVelocityMPerSec: waveSpeedCmS / 100,
+        observedCelerityCmPerSec: waveSpeedCmS,
+        celerityCorrelation: 0.95,
+        estimatedRunoutCm: isSpillA ? 35.0 : 0,
+        estimatedRunoutMeters: isSpillA ? 0.35 : 0,
+        maxHorizonRunoutCm: 80.0,
+        totalReachCm: dist12 + dist23,
+        spilloverFlowLitersPerSec: isSpillA ? 0.45 : 0,
+        sheetDepthCm: isSpillA ? 1.2 : 0,
+        spilloverActive: isSpillA,
+        spilloverWillOccur: isSpillA || ettfASec < 120,
+        spilloverEtaSeconds: ettfASec,
+        spilloverEtaLabel: ettfALabel,
+        etaS1ToS2Seconds: travelTimeAToB,
+        etaS2ToS3Seconds: travelTimeBToC,
+        etaS2Label: ettfBLabel,
+        etaS3Label: ettfCLabel,
+        ettfDesaASeconds: ettfASec,
+        ettfDesaALabel: ettfALabel,
+        ettfDesaBSeconds: ettfBSec,
+        ettfDesaBLabel: ettfBLabel,
+        ettfDesaCSeconds: ettfCSec,
+        ettfDesaCLabel: ettfCLabel,
+        travelTimeAToBSeconds: travelTimeAToB,
+        travelTimeBToCSeconds: travelTimeBToC,
+        zoneReachStatus: reachStatus,
         currentS2LevelCm: currentReading.waterLevelS2Cm,
         currentS3LevelCm: currentReading.waterLevelS3Cm,
       },

@@ -168,7 +168,7 @@ export default function HardwareConnectionPanel({
         <div className="p-3 bg-sky-50/60 border border-sky-100 rounded-xl text-xs text-sky-950 flex items-center gap-2">
           <ArrowRight size={14} className="text-sky-600 shrink-0" />
           <span>
-            Kode firmware ESP32 lengkap untuk 3 wadah bersekat dapat diunduh langsung dari folder <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-sky-800">esp32/smart_flood_esp32_mqtt.ino</code>.
+            Kode firmware ESP32 lengkap untuk 3 pos sungai desa dapat diunduh langsung dari folder <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-sky-800">esp32/smart_flood_esp32_mqtt.ino</code>.
           </span>
         </div>
       </CardContent>

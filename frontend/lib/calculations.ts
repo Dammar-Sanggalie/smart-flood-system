@@ -84,3 +84,109 @@ export function determineStatus(
   if (fillPercentage >= config.warnThresholdPercent) return 'WARNING';
   return 'SAFE';
 }
+
+/**
+ * Hitung status bahaya/siaga/aman berdasarkan jarak fisik sensor ke air (cm).
+ * Sesuai ambang batas proyek:
+ * - Jarak <= 15 cm: BAHAYA (Air sejajar / meluap ke daratan desa)
+ * - Jarak 15 - 20 cm: SIAGA (Air mendekati daratan desa)
+ * - Jarak > 20 cm: AMAN (Air masih dalam palung sungai)
+ */
+export function determineDistanceStatus(distanceCm: number): WaterStatus {
+  if (distanceCm <= 0) return 'UNKNOWN';
+  if (distanceCm <= 15.0) return 'DANGER';
+  if (distanceCm <= 20.0) return 'WARNING';
+  return 'SAFE';
+}
+
+export interface VillageFloodEstimate {
+  remainingDistanceToLandCm: number;
+  timeToSpillSeconds: number;
+  timeToSpillLabel: string;
+  isSpilling: boolean;
+  status: WaterStatus;
+}
+
+/**
+ * Menghitung estimasi waktu tiba air meluap ke daratan di pos sungai suatu desa.
+ * Rumus:
+ *   Sisa Jarak = Jarak Sensor ke Air - Jarak Daratan (15 cm)
+ *   Waktu Tiba = Sisa Jarak / Laju Kenaikan Air (cm/menit)
+ */
+export function calculateVillageFloodEstimate(
+  distanceCm: number,
+  dangerThresholdDistCm: number = 15.0,
+  rateOfRiseCmPerMin: number = 0,
+): VillageFloodEstimate {
+  if (!distanceCm || distanceCm <= 0) {
+    return {
+      remainingDistanceToLandCm: 0,
+      timeToSpillSeconds: -1,
+      timeToSpillLabel: 'Menunggu Sensor',
+      isSpilling: false,
+      status: 'UNKNOWN',
+    };
+  }
+
+  const remainingDistanceToLandCm = parseFloat(Math.max(0, distanceCm - dangerThresholdDistCm).toFixed(1));
+  const status = determineDistanceStatus(distanceCm);
+
+  // Jika air sudah sejajar atau lebih tinggi dari daratan (<= 15 cm)
+  if (distanceCm <= dangerThresholdDistCm) {
+    return {
+      remainingDistanceToLandCm: 0,
+      timeToSpillSeconds: 0,
+      timeToSpillLabel: 'Meluap ke Daratan',
+      isSpilling: true,
+      status: 'DANGER',
+    };
+  }
+
+  // Jika air sedang naik
+  if (rateOfRiseCmPerMin > 0.05) {
+    const minutes = remainingDistanceToLandCm / rateOfRiseCmPerMin;
+    const seconds = Math.round(minutes * 60);
+    const label =
+      seconds < 60
+        ? `± ${seconds} detik lagi`
+        : `± ${minutes.toFixed(1)} menit lagi`;
+
+    return {
+      remainingDistanceToLandCm,
+      timeToSpillSeconds: seconds,
+      timeToSpillLabel: label,
+      isSpilling: false,
+      status,
+    };
+  }
+
+  // Jika air stabil atau surut
+  return {
+    remainingDistanceToLandCm,
+    timeToSpillSeconds: -1,
+    timeToSpillLabel: rateOfRiseCmPerMin < -0.05 ? 'Air Surut (Aman)' : 'Stabil (Aman)',
+    isSpilling: false,
+    status,
+  };
+}
+
+/**
+ * Menghitung waktu tempuh rambat aliran air sungai antar-pos desa.
+ * Rumus: Waktu = Jarak Antar Pos (cm) / Kecepatan Aliran (cm/s)
+ */
+export function calculateRiverTravelTime(
+  distanceBetweenVillagesCm: number,
+  flowVelocityCmPerSec: number = 30.0,
+): { seconds: number; label: string } {
+  if (distanceBetweenVillagesCm <= 0 || flowVelocityCmPerSec <= 0) {
+    return { seconds: 0, label: '0 dtk' };
+  }
+  const seconds = Math.round(distanceBetweenVillagesCm / flowVelocityCmPerSec);
+  const label =
+    seconds < 60
+      ? `${seconds} detik`
+      : `${(seconds / 60).toFixed(1)} menit`;
+
+  return { seconds, label };
+}
+

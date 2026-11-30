@@ -12,7 +12,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import MetricCard from './MetricCard';
-import { calculateCapacityLiters } from '@/lib/calculations';
+import { calculateCapacityLiters, calculateVillageFloodEstimate } from '@/lib/calculations';
 import { formatNumber } from '@/lib/utils';
 import type { SensorReading, TankConfig } from '@/types';
 
@@ -37,18 +37,14 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
   const s3Lvl = reading?.waterLevelS3Cm;
   const vol = reading?.volumeLiters;
 
-  const statusIconBg =
-    status === 'DANGER'
-      ? 'bg-rose-50 border-rose-200'
-      : status === 'WARNING'
-      ? 'bg-amber-50 border-amber-200'
-      : 'bg-emerald-50 border-emerald-200';
-  const statusIconColor =
-    status === 'DANGER'
-      ? 'text-rose-600'
-      : status === 'WARNING'
-      ? 'text-amber-600'
-      : 'text-emerald-600';
+  // Hitung estimasi waktu meluap per desa (ambang bahaya 15 cm tetap)
+  const distA = reading ? (reading.distanceS1Cm || reading.distanceCm) : 0;
+  const distB = reading?.distanceS2Cm ?? 0;
+  const distC = reading?.distanceS3Cm ?? 0;
+
+  const estA = calculateVillageFloodEstimate(distA, 15.0, 1.2);
+  const estB = calculateVillageFloodEstimate(distB, 15.0, 0.8);
+  const estC = calculateVillageFloodEstimate(distC, 15.0, 0.5);
 
   const statusLabelIndo = showInvalid
     ? isStale
@@ -64,53 +60,51 @@ export default function MetricGrid({ reading, config }: MetricGridProps) {
 
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 sm:gap-4">
-      {/* 1. Sensor S1 Hulu */}
+      {/* 1. Pos Sungai Desa A */}
       <MetricCard
-        label="Wadah A (Hulu S1)"
+        label="Pos Sungai Desa A (Sensor 1)"
         value={formatNumber(s1Lvl, 1)}
         unit="cm"
         icon={Droplets}
-        status={status}
+        status={estA.status}
         isInvalid={showInvalid}
         highlight={!showInvalid && Boolean(reading) && activeSensor === 1}
         subtext={
-          activeSensor === 1 && reading && !showInvalid
-            ? `Pemicu aktif · Sisa jarak ${formatNumber(reading.distanceS1Cm || reading.distanceCm, 1)} cm`
-            : config
-            ? `Batas tangki: ${config.depthCm} cm`
-            : 'Sungai / Saluran Hulu'
+          reading && !showInvalid
+            ? `Sisa ke daratan ${estA.remainingDistanceToLandCm} cm · ${estA.timeToSpillLabel}`
+            : 'Pos Pemantauan Desa A'
         }
       />
 
-      {/* 2. Sensor S2 Pelimpah */}
+      {/* 2. Pos Sungai Desa B */}
       <MetricCard
-        label="Wadah B (Pelimpah S2)"
+        label="Pos Sungai Desa B (Sensor 2)"
         value={formatNumber(s2Lvl, 1)}
         unit="cm"
         icon={Waves}
-        status={s2Lvl && s2Lvl >= 3 ? 'WARNING' : 'SAFE'}
+        status={estB.status}
         isInvalid={showInvalid}
         highlight={!showInvalid && Boolean(reading) && activeSensor === 2}
         subtext={
-          activeSensor === 2 && reading && !showInvalid
-            ? `Pemicu aktif · Sisa jarak ${formatNumber(reading.distanceS2Cm, 1)} cm`
-            : 'Sekat tengah pelimpas'
+          reading && !showInvalid
+            ? `Sisa ke daratan ${estB.remainingDistanceToLandCm} cm · ${estB.timeToSpillLabel}`
+            : 'Pos Pemantauan Desa B'
         }
       />
 
-      {/* 3. Sensor S3 Dataran Hilir */}
+      {/* 3. Pos Sungai Desa C */}
       <MetricCard
-        label="Wadah C (Hilir S3)"
+        label="Pos Sungai Desa C (Sensor 3)"
         value={formatNumber(s3Lvl, 1)}
         unit="cm"
         icon={MapPin}
-        status={s3Lvl && s3Lvl >= 5 ? 'DANGER' : 'SAFE'}
+        status={estC.status}
         isInvalid={showInvalid}
         highlight={!showInvalid && Boolean(reading) && activeSensor === 3}
         subtext={
-          activeSensor === 3 && reading && !showInvalid
-            ? `Pemicu aktif · Sisa jarak ${formatNumber(reading.distanceS3Cm, 1)} cm`
-            : 'Dataran pemukiman hilir'
+          reading && !showInvalid
+            ? `Sisa ke daratan ${estC.remainingDistanceToLandCm} cm · ${estC.timeToSpillLabel}`
+            : 'Pos Pemantauan Desa C'
         }
       />
 

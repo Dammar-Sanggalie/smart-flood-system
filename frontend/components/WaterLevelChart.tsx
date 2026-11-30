@@ -180,7 +180,7 @@ export default function WaterLevelChart({
             )}
           </div>
           <p className="text-[11px] text-muted-foreground font-medium mt-0.5">
-            S1 Hulu (biru) · S2 Pelimpah (teal) · S3 Dataran (jingga) + Prediksi LSTM &amp; 95% CI (ungu)
+            Sungai Desa A (biru) · Sungai Desa B (teal) · Sungai Desa C (jingga) + Prediksi LSTM (ungu)
           </p>
         </div>
 
@@ -188,15 +188,15 @@ export default function WaterLevelChart({
         <div className="hidden xl:flex items-center gap-2.5 text-[11px] font-medium text-muted-foreground">
           <div className="flex items-center gap-1">
             <span className="w-2.5 h-0.5 bg-sky-600 rounded-full" />
-            <span>S1</span>
+            <span>Desa A</span>
           </div>
           <div className="flex items-center gap-1">
             <span className="w-2.5 h-0.5 bg-teal-600 rounded-full" />
-            <span>S2</span>
+            <span>Desa B</span>
           </div>
           <div className="flex items-center gap-1">
             <span className="w-2.5 h-0.5 bg-orange-500 rounded-full" />
-            <span>S3</span>
+            <span>Desa C</span>
           </div>
           <div className="flex items-center gap-1">
             <span className="w-3 border-t-2 border-dashed border-violet-600" />
@@ -303,7 +303,7 @@ export default function WaterLevelChart({
               <Area
                 type="monotone"
                 dataKey="waterLevel"
-                name="S1 Hulu (cm)"
+                name="Sungai Desa A (cm)"
                 stroke="none"
                 fill="url(#waterLevelGrad)"
                 isAnimationActive={false}
@@ -313,7 +313,7 @@ export default function WaterLevelChart({
               <Line
                 type="monotone"
                 dataKey="waterLevel"
-                name="S1 Hulu (cm)"
+                name="Sungai Desa A (cm)"
                 stroke="#0284c7"
                 strokeWidth={2.2}
                 dot={false}
@@ -321,29 +321,29 @@ export default function WaterLevelChart({
                 isAnimationActive={false}
               />
 
-              {/* Historical S2 Spillway Line */}
+              {/* Historical S2 Line */}
               <Line
                 type="monotone"
                 dataKey="s2Level"
-                name="S2 Pelimpah (cm)"
+                name="Sungai Desa B (cm)"
                 stroke="#0d9488"
                 strokeWidth={1.8}
                 dot={false}
                 isAnimationActive={false}
               />
 
-              {/* Historical S3 Floodplain Line */}
+              {/* Historical S3 Line */}
               <Line
                 type="monotone"
                 dataKey="s3Level"
-                name="S3 Dataran (cm)"
+                name="Sungai Desa C (cm)"
                 stroke="#ea580c"
                 strokeWidth={1.8}
                 dot={false}
                 isAnimationActive={false}
               />
 
-              {/* Predicted S3 Hilir Line */}
+              {/* Predicted S3 Line */}
               <Line
                 type="monotone"
                 dataKey="predictedS3"

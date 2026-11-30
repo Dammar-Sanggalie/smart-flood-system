@@ -59,6 +59,14 @@ export interface SpatialForecast {
   zoneReachStatus: string;
   currentS2LevelCm: number;
   currentS3LevelCm: number;
+  ettfDesaASeconds?: number;
+  ettfDesaALabel?: string;
+  ettfDesaBSeconds?: number;
+  ettfDesaBLabel?: string;
+  ettfDesaCSeconds?: number;
+  ettfDesaCLabel?: string;
+  travelTimeAToBSeconds?: number;
+  travelTimeBToCSeconds?: number;
 }
 
 export interface ForecastResponse {

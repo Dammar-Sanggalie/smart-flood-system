@@ -36,11 +36,11 @@ interface ChatMessage {
 }
 
 const QUICK_PROMPTS = [
-  'Seberapa cepat luapan datar & sejauh apa jaraknya?',
-  'Kapan perkiraan air meluap (ETTF)?',
-  'Berapa sisa kapasitas reservoir?',
-  'Apa rekomendasi SOP saat ini?',
-  'Bagaimana akurasi model LSTM?',
+  'Kapan perkiraan air meluap di Desa A, B, atau C?',
+  'Berapa waktu tempuh aliran dari Desa A ke Desa B?',
+  'Berapa sisa jarak air ke daratan di masing-masing desa?',
+  'Apa rekomendasi SOP evakuasi warga saat ini?',
+  'Bagaimana tren kenaikan air sungai di tiap pos?',
 ];
 
 export default function AISitrepConsole({ reading, forecast }: AISitrepConsoleProps) {
@@ -54,7 +54,7 @@ export default function AISitrepConsole({ reading, forecast }: AISitrepConsolePr
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Halo Operator! Saya Asisten Cerdas SmartFlood. Tanyakan tentang estimasi waktu luapan (ETTF), sisa kapasitas tangki, akurasi LSTM, atau tindakan SOP mitigasi.',
+      text: 'Halo Operator! Saya Asisten Cerdas SmartFlood. Tanyakan tentang estimasi waktu luapan (ETTF) per desa, waktu tempuh rambat air sungai (Desa A → B → C), sisa jarak ke daratan, atau tindakan SOP mitigasi.',
     },
   ]);
 
@@ -170,7 +170,7 @@ export default function AISitrepConsole({ reading, forecast }: AISitrepConsolePr
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Dihasilkan otomatis oleh In-Process LSTM + Algoritma Hidrologis Standar BNPB
+                  Dihasilkan otomatis berdasarkan estimasi hidrologis 3 pos sungai desa (Desa A → B → C)
                 </p>
               </div>
             </div>

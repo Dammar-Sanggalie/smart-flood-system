@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────
-// components/TankScene.tsx — 3-Chamber Divided Aquarium (Sekat-Sekat)
-// Digital Twin 3D Tiga Wadah / Akuarium Independen dengan Sekat Akrilik
+// components/TankScene.tsx — 3-Station River Monitoring Channel (Pos Desa A, B, C)
+// Digital Twin 3D Tiga Pos Pantau Sungai Independen Antar-Desa
 // ──────────────────────────────────────────────────
 'use client';
 
@@ -344,7 +344,7 @@ function ThreeCompartmentGlassRig({
         />
       </mesh>
 
-      {/* ── SEKAT 1 (Acrylic Divider between Wadah A & Wadah B) ── */}
+      {/* ── SEKAT 1 (Divider between Pos Desa A & Pos Desa B) ── */}
       <group position={[dividerX1, 0, 0]}>
         <mesh>
           <boxGeometry args={[0.006, h, d]} />
@@ -366,7 +366,7 @@ function ThreeCompartmentGlassRig({
         </mesh>
       </group>
 
-      {/* ── SEKAT 2 (Acrylic Divider between Wadah B & Wadah C) ── */}
+      {/* ── SEKAT 2 (Divider between Pos Desa B & Pos Desa C) ── */}
       <group position={[dividerX2, 0, 0]}>
         <mesh>
           <boxGeometry args={[0.006, h, d]} />
@@ -462,7 +462,7 @@ function Scene({
   isStale,
   status,
 }: TankSceneProps) {
-  // Rig Dimensions: 3 Equal Compartments (Wadah A, B, C)
+  // Rig Dimensions: 3 Equal Compartments (Pos Desa A, B, C)
   const totalW = 1.05; // 105 cm normalized scale
   const chW = totalW / 3; // 35 cm per chamber
   const depthCm = tankConfig.depthCm > 0 ? tankConfig.depthCm : 50;
@@ -474,9 +474,9 @@ function Scene({
   const frozen = !sensorValid || isStale;
 
   // Center X coordinates for the 3 chambers
-  const xA = -chW; // -0.35 (Wadah A)
-  const xB = 0;    // 0.00 (Wadah B)
-  const xC = chW;  // +0.35 (Wadah C)
+  const xA = -chW; // -0.35 (Pos Desa A)
+  const xB = 0;    // 0.00 (Pos Desa B)
+  const xC = chW;  // +0.35 (Pos Desa C)
 
   // Calculate individual fill ratio [0, 1] for each chamber
   const fillA = !frozen
@@ -512,7 +512,7 @@ function Scene({
           <meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.8} />
         </mesh>
 
-        {/* ── WADAH A (Akuarium 1 / S1 Hulu) ── */}
+        {/* ── POS SUNGAI DESA A (S1) ── */}
         <group position={[xA, 0, 0]}>
           <ChamberWater
             targetFill={fillA}
@@ -523,7 +523,7 @@ function Scene({
           />
           <group position={[0, sensorY, 0]}>
             <TransducerUnit
-              label="WADAH A (S1)"
+              label="POS DESA A (S1)"
               labelColor="#0284c7"
             />
           </group>
@@ -532,7 +532,7 @@ function Scene({
           )}
         </group>
 
-        {/* ── WADAH B (Akuarium 2 / S2 Tengah) ── */}
+        {/* ── POS SUNGAI DESA B (S2) ── */}
         <group position={[xB, 0, 0]}>
           <ChamberWater
             targetFill={fillB}
@@ -543,7 +543,7 @@ function Scene({
           />
           <group position={[0, sensorY, 0]}>
             <TransducerUnit
-              label="WADAH B (S2)"
+              label="POS DESA B (S2)"
               labelColor="#0d9488"
             />
           </group>
@@ -552,7 +552,7 @@ function Scene({
           )}
         </group>
 
-        {/* ── WADAH C (Akuarium 3 / S3 Hilir) ── */}
+        {/* ── POS SUNGAI DESA C (S3) ── */}
         <group position={[xC, 0, 0]}>
           <ChamberWater
             targetFill={fillC}
@@ -563,7 +563,7 @@ function Scene({
           />
           <group position={[0, sensorY, 0]}>
             <TransducerUnit
-              label="WADAH C (S3)"
+              label="POS DESA C (S3)"
               labelColor="#c2410c"
             />
           </group>
