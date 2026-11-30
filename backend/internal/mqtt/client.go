@@ -113,6 +113,18 @@ func (c *Client) GetStatus() string {
 	return c.status
 }
 
+// Publish sends a payload to a specified topic with QoS 1.
+func (c *Client) Publish(topic string, payload []byte, retained bool) error {
+	if c.paho == nil || !c.paho.IsConnected() {
+		return fmt.Errorf("mqtt client not connected")
+	}
+	token := c.paho.Publish(topic, 1, retained, payload)
+	if token.WaitTimeout(5 * time.Second) && token.Error() != nil {
+		return token.Error()
+	}
+	return nil
+}
+
 // ─── internal ────────────────────────────────────────────────────────────────
 
 func (c *Client) setStatus(s string) {

@@ -60,6 +60,9 @@ func main() {
 		mqttClient = mqtt.NewClient(cfg, func(payload []byte) {
 			svc.ProcessMQTTMessage(payload)
 		})
+		svc.SetMQTTPublisher(func(topic string, payload []byte, retained bool) error {
+			return mqttClient.Publish(topic, payload, retained)
+		})
 
 		if err := mqttClient.Connect(); err != nil {
 			// Non-fatal: AutoReconnect will keep trying in the background.

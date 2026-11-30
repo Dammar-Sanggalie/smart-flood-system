@@ -39,6 +39,7 @@ type Service struct {
 	demoHistory      []models.SensorReading
 	lstmModel        *ai.LSTMModel
 	sitrepGen        *ai.SitrepGenerator
+	mqttPublisher    func(topic string, payload []byte, retained bool) error
 }
 
 // NewService creates a Service and loads tank config from the database (or falls back to defaults).
@@ -458,7 +459,55 @@ func (s *Service) UpdateConfig(cfg *models.TankConfig) error {
 	})
 
 	log.Printf("[Service] Tank config updated: %+v", cfg)
+
+	// Broadcast updated distance thresholds to MQTT so ESP32 physical actuators update instantly
+	s.broadcastConfigToMQTT(&norm)
+
 	return nil
+}
+
+// SetMQTTPublisher sets the callback used to publish messages to the MQTT broker.
+func (s *Service) SetMQTTPublisher(pub func(topic string, payload []byte, retained bool) error) {
+	s.mu.Lock()
+	s.mqttPublisher = pub
+	cfg := s.tankConfig
+	s.mu.Unlock()
+
+	if cfg != nil {
+		s.broadcastConfigToMQTT(cfg)
+	}
+}
+
+func (s *Service) broadcastConfigToMQTT(cfg *models.TankConfig) {
+	s.mu.RLock()
+	pub := s.mqttPublisher
+	s.mu.RUnlock()
+	if pub == nil || cfg == nil {
+		return
+	}
+
+	dangerDist := cfg.SensorHeightCm - (cfg.DepthCm * cfg.DangerThresholdPct / 100.0)
+	warnDist := cfg.SensorHeightCm - (cfg.DepthCm * cfg.WarnThresholdPct / 100.0)
+
+	payload, err := json.Marshal(map[string]interface{}{
+		"dangerDistanceCm":   math.Round(dangerDist*10) / 10,
+		"warnDistanceCm":     math.Round(warnDist*10) / 10,
+		"dangerThresholdPct": cfg.DangerThresholdPct,
+		"warnThresholdPct":   cfg.WarnThresholdPct,
+		"timestamp":          time.Now().UTC().Format(time.RFC3339),
+	})
+	if err != nil {
+		return
+	}
+
+	topic := "ti2024i/kelompok3/smartflood/config"
+	go func() {
+		if err := pub(topic, payload, true); err != nil {
+			log.Printf("[Service] Failed to publish config to MQTT (%s): %v", topic, err)
+		} else {
+			log.Printf("[Service] Published updated config to MQTT (%s): danger=%.1f cm, warn=%.1f cm", topic, dangerDist, warnDist)
+		}
+	}()
 }
 
 // GetStatus assembles the full status payload for the /api/status endpoint.

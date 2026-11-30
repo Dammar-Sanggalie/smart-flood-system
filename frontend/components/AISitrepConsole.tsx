@@ -135,9 +135,9 @@ export default function AISitrepConsole({ reading, forecast }: AISitrepConsolePr
 
   const threatLevel =
     sitrep?.threatLevel ||
-    (sitrep?.alertLevel === 'BAHAYA'
+    (sitrep?.alertLevel?.includes('BAHAYA') || sitrep?.alertLevel?.includes('AWAS')
       ? 'TINGGI'
-      : sitrep?.alertLevel === 'SIAGA' || sitrep?.alertLevel === 'WASPADA'
+      : sitrep?.alertLevel?.includes('WASPADA') || sitrep?.alertLevel?.includes('SIAGA')
       ? 'SEDANG'
       : 'RENDAH');
 

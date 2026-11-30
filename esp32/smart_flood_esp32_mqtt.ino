@@ -24,8 +24,9 @@ const int LED_MERAH_3 = 32; // Khusus Wadah C (Kanan)
 const int BUZZER_PIN  = 14; // Bunyi jika minimal 1 wadah BAHAYA
 
 // ── AMBANG BATAS JARAK AIR (cm dari sensor ke air) ─
-const float JARAK_BAHAYA = 10.0; // <= 10.0 cm = BAHAYA (Air Sangat Tinggi)
-const float JARAK_SIAGA  = 15.0; // 10.1 - 15.0 cm = SIAGA
+// Nilai ini sekarang DINAMIS (bisa diubah dari Web Dashboard secara instan)
+float JARAK_BAHAYA = 10.0; // Default: <= 10.0 cm = BAHAYA (Air Sangat Tinggi)
+float JARAK_SIAGA  = 15.0; // Default: 10.1 - 15.0 cm = SIAGA
 
 // ── INTERVAL WAKTU (SUPER CEPAT & RESPONSIF) ───────
 const unsigned long SENSOR_STEP_INTERVAL   = 60;  // Baca bergantian tiap 60ms (Total 1 siklus cuma 180ms!)
@@ -33,13 +34,14 @@ const unsigned long LCD_ANIMATION_INTERVAL = 150;
 const unsigned long PUBLISH_INTERVAL       = 300; // Kirim ke MQTT tiap 300ms
 
 // ── CONFIG WIFI & MQTT (EMQX) ──────────────────────
-const char* WIFI_SSID     = "Kost Putri 3 No 39";
-const char* WIFI_PASSWORD = "puspaning";
+const char* WIFI_SSID         = "Kost Putri 3 No 39";
+const char* WIFI_PASSWORD     = "puspaning";
 
-const char* MQTT_BROKER   = "broker.emqx.io";
-const int   MQTT_PORT     = 1883;
-const char* MQTT_TOPIC    = "ti2024i/kelompok3/smartflood/data";
-const char* DEVICE_ID     = "smartflood-esp32-01";
+const char* MQTT_BROKER       = "broker.emqx.io";
+const int   MQTT_PORT         = 1883;
+const char* MQTT_TOPIC        = "ti2024i/kelompok3/smartflood/data";
+const char* MQTT_CONFIG_TOPIC = "ti2024i/kelompok3/smartflood/config";
+const char* DEVICE_ID         = "smartflood-esp32-01";
 
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
@@ -199,6 +201,29 @@ void updateLCD() {
   }
 }
 
+// Callback otomatis saat ada perubahan batas dari Web Dashboard
+void onMQTTMessage(char* topic, byte* payload, unsigned int length) {
+  if (String(topic) == MQTT_CONFIG_TOPIC) {
+    StaticJsonDocument<256> doc;
+    DeserializationError err = deserializeJson(doc, payload, length);
+    if (!err) {
+      if (doc.containsKey("dangerDistanceCm")) {
+        JARAK_BAHAYA = doc["dangerDistanceCm"].as<float>();
+      }
+      if (doc.containsKey("warnDistanceCm")) {
+        JARAK_SIAGA = doc["warnDistanceCm"].as<float>();
+      }
+      Serial.printf("\n[SYNC] Batas Air Diperbarui dari Web Dashboard!\n");
+      Serial.printf("       -> BAHAYA: <= %.1f cm (Buzzer ON)\n", JARAK_BAHAYA);
+      Serial.printf("       -> SIAGA : <= %.1f cm (Kuning)\n\n", JARAK_SIAGA);
+
+      // Evaluasi ulang kondisi wadah seketika dengan batas baru
+      evaluateAllSensors();
+      updateActuators();
+    }
+  }
+}
+
 void reconnectMQTT() {
   if (WiFi.status() != WL_CONNECTED) return;
   if (mqttClient.connected()) return;
@@ -210,6 +235,9 @@ void reconnectMQTT() {
   String clientId = "ESP32-SmartFlood-" + String(random(0xffff), HEX);
   if (mqttClient.connect(clientId.c_str())) {
     Serial.println("[EMQX MQTT] Terhubung!");
+    // Berlangganan topik config agar batas jarak tersinkronisasi otomatis dari Web
+    mqttClient.subscribe(MQTT_CONFIG_TOPIC);
+    Serial.printf("[EMQX MQTT] Subscribed ke %s (Two-Way Sync Aktif)\n", MQTT_CONFIG_TOPIC);
   }
 }
 
@@ -273,6 +301,7 @@ void setup() {
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
   mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
+  mqttClient.setCallback(onMQTTMessage); // Pasang listener untuk menerima konfigurasi dari Web
   mqttClient.setBufferSize(512);
 }
 
@@ -306,9 +335,10 @@ void loop() {
 
     // Log Serial realtime untuk cek respon Sensor A, B, dan C
     if (currentSensorIndex == 2) {
-      Serial.printf("[SENSOR] A: %.1f cm | B: %.1f cm | C: %.1f cm | Buzzer: %s\n",
+      Serial.printf("[SENSOR] A: %.1f cm | B: %.1f cm | C: %.1f cm | Buzzer: %s (Batas: %.1f cm)\n",
                     dist1, dist2, dist3,
-                    (statusA == DANGER_STATE || statusB == DANGER_STATE || statusC == DANGER_STATE) ? "ON" : "OFF");
+                    (statusA == DANGER_STATE || statusB == DANGER_STATE || statusC == DANGER_STATE) ? "ON" : "OFF",
+                    JARAK_BAHAYA);
     }
 
     currentSensorIndex = (currentSensorIndex + 1) % 3;

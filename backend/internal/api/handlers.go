@@ -11,10 +11,12 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
 
+	"smartflood/backend/internal/calculation"
 	"smartflood/backend/internal/models"
 	"smartflood/backend/internal/service"
 )
@@ -100,11 +102,17 @@ func IngestReadingHandler(svc *service.Service) http.HandlerFunc {
 			return
 		}
 
+		norm := calculation.NormalizeTankConfig(svc.GetConfig())
+		dangerDist := norm.SensorHeightCm - (norm.DepthCm * norm.DangerThresholdPct / 100.0)
+		warnDist := norm.SensorHeightCm - (norm.DepthCm * norm.WarnThresholdPct / 100.0)
+
 		ok(w, map[string]interface{}{
 			"status":           "received",
 			"deviceId":         reading.DeviceID,
 			"calculatedStatus": reading.CalculatedStatus,
 			"spilloverActive":  reading.SpilloverActive,
+			"dangerDistanceCm": math.Round(dangerDist*10) / 10,
+			"warnDistanceCm":   math.Round(warnDist*10) / 10,
 		})
 	}
 }
