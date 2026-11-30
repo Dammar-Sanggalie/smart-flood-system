@@ -4,7 +4,9 @@
   "private": true,
   "description": "Smart Flood Detection System - Full Workspace",
   "scripts": {
-    "dev": "npm --prefix frontend run dev",
+    "dev": "node scripts/start-all.js",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:all": "node scripts/start-all.js",
     "build": "npm --prefix frontend run build",
     "start": "npm --prefix frontend run start",
     "backend": "node scripts/mock-backend.js",

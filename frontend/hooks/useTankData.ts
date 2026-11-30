@@ -134,6 +134,7 @@ export function useTankData(): TankDataState & {
   refreshConfig: () => void;
   refreshNetworkInfo: () => void;
   setOperatingMode: (mode: AppMode) => Promise<void>;
+  enableOfflineDemo: () => void;
   updateConfig: (config: TankConfig) => Promise<void>;
   clearActivityLog: () => void;
 } {
@@ -350,6 +351,65 @@ export function useTankData(): TankDataState & {
     [addLog],
   );
 
+  const enableOfflineDemo = useCallback(() => {
+    const demoConfig: TankConfig = {
+      lengthCm: 35,
+      widthCm: 25,
+      depthCm: 30,
+      sensorHeightCm: 30,
+      sensorHeightS2Cm: 30,
+      sensorHeightS3Cm: 30,
+      distanceS1ToS2Cm: 20,
+      distanceS2ToS3Cm: 30,
+      spillwayCrestPercent: 50.0,
+      floodplainWidthCm: 25,
+      channelSlope: 0.008,
+      manningN: 0.025,
+      warnThresholdPercent: 33.3,
+      dangerThresholdPercent: 50.0,
+      staleTimeoutSeconds: 30,
+    };
+    const demoReading: SensorReading = {
+      id: 1,
+      deviceId: 'smartflood-esp32-offline-demo',
+      activeSensor: 1,
+      distanceCm: 22.0,
+      distanceS1Cm: 22.0,
+      distanceS2Cm: 28.0,
+      distanceS3Cm: 29.5,
+      waterLevelCm: 8.0,
+      waterLevelS1Cm: 8.0,
+      waterLevelS2Cm: 2.0,
+      waterLevelS3Cm: 0.5,
+      fillPercentage: 26.7,
+      volumeLiters: 7.0,
+      capacityLiters: 26.25,
+      deviceStatus: 'SAFE',
+      calculatedStatus: 'SAFE',
+      sensorValid: true,
+      sensorValidS1: true,
+      sensorValidS2: true,
+      sensorValidS3: true,
+      spilloverActive: false,
+      isStale: false,
+      uptimeSeconds: 120,
+      timestamp: new Date().toISOString(),
+      receivedAt: new Date().toISOString(),
+    };
+    const demoStatus: StatusResponse = {
+      backendStatus: 'demo',
+      mqttStatus: 'demo',
+      lastReading: demoReading,
+      lastMessageAt: new Date().toISOString(),
+      mode: 'demo',
+    };
+    dispatch({ type: 'SET_CONFIG', payload: demoConfig });
+    dispatch({ type: 'SET_STATUS', payload: demoStatus });
+    dispatch({ type: 'NEW_READING', payload: demoReading });
+    dispatch({ type: 'SET_ERROR', payload: null });
+    addLog('Mode Simulasi Offline (Standalone) diaktifkan', 'system', 'info');
+  }, [addLog]);
+
   const clearActivityLog = useCallback(() => {
     dispatch({ type: 'CLEAR_LOG' });
   }, []);
@@ -359,6 +419,7 @@ export function useTankData(): TankDataState & {
     refreshConfig,
     refreshNetworkInfo,
     setOperatingMode,
+    enableOfflineDemo,
     updateConfig,
     clearActivityLog,
   };

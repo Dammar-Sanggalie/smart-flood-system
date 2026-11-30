@@ -88,7 +88,8 @@ export default function AISitrepConsole({ reading, forecast }: AISitrepConsolePr
   const handleCopySitrep = async () => {
     if (!sitrep) return;
     try {
-      await navigator.clipboard.writeText(sitrep.reportText);
+      const text = sitrep.reportText || sitrep.fullMarkdown || sitrep.summary || '';
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
@@ -114,8 +115,8 @@ export default function AISitrepConsole({ reading, forecast }: AISitrepConsolePr
       const assistantMsg: ChatMessage = {
         id: String(Date.now() + 1),
         role: 'assistant',
-        text: res.answer,
-        latencyMs: res.latencyMs,
+        text: res?.answer ?? 'Maaf, tidak dapat menerima jawaban dari model AI.',
+        latencyMs: res?.generationTimeMs,
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
@@ -132,10 +133,11 @@ export default function AISitrepConsole({ reading, forecast }: AISitrepConsolePr
     }
   };
 
+  const threat = sitrep?.threatLevel || sitrep?.alertLevel || 'RENDAH';
   const statusVariant =
-    sitrep?.threatLevel === 'TINGGI'
+    threat === 'TINGGI' || threat === 'DANGER'
       ? 'danger'
-      : sitrep?.threatLevel === 'SEDANG'
+      : threat === 'SEDANG' || threat === 'WARNING'
       ? 'warning'
       : 'success';
 
@@ -156,7 +158,7 @@ export default function AISitrepConsole({ reading, forecast }: AISitrepConsolePr
                   </CardTitle>
                   {sitrep && (
                     <Badge variant={statusVariant} className="text-[11px] font-bold">
-                      ANCAMAN {sitrep.threatLevel}
+                      ANCAMAN {sitrep.threatLevel || sitrep.alertLevel}
                     </Badge>
                   )}
                 </div>
@@ -196,7 +198,7 @@ export default function AISitrepConsole({ reading, forecast }: AISitrepConsolePr
         <CardContent className="p-5 sm:p-6 pt-0 space-y-4">
           {sitrep ? (
             <div className="bg-slate-50/80 rounded-xl border border-slate-200/70 p-4 sm:p-5 font-mono text-xs text-slate-800 leading-relaxed whitespace-pre-wrap select-text max-h-[460px] overflow-y-auto">
-              {sitrep.reportText}
+              {sitrep.reportText || sitrep.fullMarkdown || sitrep.summary}
             </div>
           ) : (
             <div className="text-center py-12 text-slate-400 text-xs">

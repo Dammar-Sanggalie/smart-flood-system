@@ -263,6 +263,7 @@ export default function DashboardPage() {
     mqttStatus,
     updateConfig,
     setOperatingMode,
+    enableOfflineDemo,
     clearActivityLog,
   } = useTankData();
 
@@ -293,7 +294,8 @@ export default function DashboardPage() {
         <ErrorState
           message={error}
           onRetry={handleRetry}
-          hint="Pastikan server backend Go sedang berjalan di port 8080 (jalankan ./run.sh atau go run ./cmd/server/main.go)."
+          onUseDemo={enableOfflineDemo}
+          hint="Pastikan server backend Go atau mock-backend Node sedang berjalan di port 8080 (jalankan 'npm run backend' di terminal, atau klik tombol di bawah untuk melihat mode simulasi offline)."
         />
       </div>
     );
@@ -332,7 +334,7 @@ export default function DashboardPage() {
           </Alert>
         )}
 
-        {reading?.overallStatus === 'danger' && (
+        {(reading?.calculatedStatus === 'DANGER' || reading?.deviceStatus === 'DANGER') && (
           <Alert variant="destructive" className="border-rose-500 bg-rose-50 dark:bg-rose-950/40">
             <AlertTriangle className="h-4 w-4 text-rose-600 animate-pulse" />
             <AlertTitle className="text-rose-900 dark:text-rose-200 font-bold tracking-tight">
