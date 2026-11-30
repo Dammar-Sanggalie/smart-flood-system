@@ -93,7 +93,6 @@ export interface SitrepResponse {
   whatsappBroadcast: string;
   fullMarkdown: string;
   reportText?: string;
-  threatLevel?: string;
   engineMode: 'llm-api' | 'rule-grounded-nlp';
   modelName: string;
   generationTimeMs: number;

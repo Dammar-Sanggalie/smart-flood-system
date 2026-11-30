@@ -147,8 +147,6 @@ export default function AISitrepConsole({ reading, forecast }: AISitrepConsolePr
       : threatLevel === 'SEDANG'
       ? 'warning'
       : 'success';
-      ? 'warning'
-      : 'success';
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
