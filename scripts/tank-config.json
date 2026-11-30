@@ -1,0 +1,17 @@
+{
+  "lengthCm": 35,
+  "widthCm": 25,
+  "depthCm": 30,
+  "sensorHeightCm": 30,
+  "sensorHeightS2Cm": 30,
+  "sensorHeightS3Cm": 30,
+  "distanceS1ToS2Cm": 20,
+  "distanceS2ToS3Cm": 30,
+  "spillwayCrestPercent": 33.3,
+  "floodplainWidthCm": 25,
+  "channelSlope": 0.008,
+  "manningN": 0.025,
+  "warnThresholdPercent": 16.7,
+  "dangerThresholdPercent": 66.5,
+  "staleTimeoutSeconds": 30
+}

@@ -10,9 +10,11 @@
     "build": "npm --prefix frontend run build",
     "start": "npm --prefix frontend run start",
     "backend": "node scripts/mock-backend.js",
-    "dev:backend": "node scripts/mock-backend.js"
+    "dev:backend": "node scripts/mock-backend.js",
+    "generate:ppt": "node scripts/generate-pptx.js"
   },
   "dependencies": {
-    "mqtt": "^5.16.1"
+    "mqtt": "^5.16.1",
+    "pptxgenjs": "^4.0.1"
   }
 }
