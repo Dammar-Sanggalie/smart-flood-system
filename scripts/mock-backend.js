@@ -39,40 +39,15 @@ try {
   console.error('[Config] Failed to load config file, using defaults');
 }
 
-let appMode = 'demo';
-let mqttStatus = 'connected';
+let appMode = 'live';
+let mqttStatus = 'disconnected';
+let realDataReceived = false;
 let sseClients = new Set();
 let history = [];
 let simStep = 0;
 
-// Current reading state
-let currentReading = {
-  id: 1,
-  deviceId: 'smartflood-esp32-01',
-  activeSensor: 1,
-  distanceCm: 22.0,
-  distanceS1Cm: 22.0,
-  distanceS2Cm: 28.0,
-  distanceS3Cm: 29.5,
-  waterLevelCm: 8.0,
-  waterLevelS1Cm: 8.0,
-  waterLevelS2Cm: 2.0,
-  waterLevelS3Cm: 0.5,
-  fillPercentage: 26.7,
-  volumeLiters: 7.0,
-  capacityLiters: 26.25,
-  deviceStatus: 'SAFE',
-  calculatedStatus: 'SAFE',
-  sensorValid: true,
-  sensorValidS1: true,
-  sensorValidS2: true,
-  sensorValidS3: true,
-  spilloverActive: false,
-  isStale: false,
-  uptimeSeconds: 120,
-  timestamp: new Date().toISOString(),
-  receivedAt: new Date().toISOString(),
-};
+// Current reading state — null initially until real ESP32 transmits data or user enables demo mode
+let currentReading = null;
 
 function computeWaterLevel(distCm, sensorHeight, depth) {
   const wl = sensorHeight - distCm;
@@ -192,7 +167,7 @@ const server = http.createServer((req, res) => {
       backendStatus: 'online',
       mqttStatus: mqttStatus,
       lastReading: currentReading,
-      lastMessageAt: currentReading.receivedAt,
+      lastMessageAt: currentReading ? currentReading.receivedAt : null,
       mode: appMode,
     });
   }
@@ -203,11 +178,11 @@ const server = http.createServer((req, res) => {
       port: String(PORT),
       lanIps: ['127.0.0.1', 'localhost'],
       recommendedHttpEndpoint: `http://localhost:${PORT}/api/readings`,
-      mqttBrokerUrl: 'tcp://test.mosquitto.org:1883',
+      mqttBrokerUrl: 'tcp://broker.emqx.io:1883',
       mqttTopic: 'ti2024i/kelompok3/smartflood/data',
       mqttStatus: mqttStatus,
       mode: appMode,
-      realDataReceived: appMode === 'live',
+      realDataReceived: realDataReceived,
       demoCapable: true,
     });
   }
@@ -242,12 +217,35 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       try {
         const parsed = JSON.parse(body);
-        if (parsed.mode) appMode = parsed.mode;
+        if (parsed.mode) {
+          appMode = parsed.mode;
+          if (appMode === 'demo') {
+            mqttStatus = 'demo';
+            updateSimulation();
+          } else {
+            mqttStatus = realDataReceived ? 'connected' : 'disconnected';
+            if (!realDataReceived) {
+              currentReading = null;
+              history = [];
+            }
+          }
+          broadcastSSE({
+            type: 'status',
+            data: {
+              backendStatus: 'online',
+              mqttStatus,
+              lastReading: currentReading,
+              lastMessageAt: currentReading ? currentReading.receivedAt : null,
+              mode: appMode,
+            },
+            timestamp: new Date().toISOString(),
+          });
+        }
         return sendJson(res, 200, true, {
           backendStatus: 'online',
           mqttStatus: mqttStatus,
           lastReading: currentReading,
-          lastMessageAt: currentReading.receivedAt,
+          lastMessageAt: currentReading ? currentReading.receivedAt : null,
           mode: appMode,
         });
       } catch (e) {
@@ -275,6 +273,10 @@ const server = http.createServer((req, res) => {
           const dist = payload.distanceCm ?? payload.sensor1Cm ?? 20.0;
           const status = determineStatus(dist, tankConfig);
           const wl = computeWaterLevel(dist, tankConfig.sensorHeightCm, tankConfig.depthCm);
+
+          realDataReceived = true;
+          appMode = 'live';
+          mqttStatus = 'connected';
 
           currentReading = {
             id: Date.now(),
@@ -324,6 +326,9 @@ const server = http.createServer((req, res) => {
 
   // 7. Forecast & Spatial Runout
   if (pathname === '/api/forecast') {
+    if (!currentReading) {
+      return sendJson(res, 200, true, null);
+    }
     const isSpill = currentReading.calculatedStatus === 'DANGER';
     const dist12 = tankConfig.distanceS1ToS2Cm || 20;
     const dist23 = tankConfig.distanceS2ToS3Cm || 30;
