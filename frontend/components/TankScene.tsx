@@ -478,17 +478,17 @@ function Scene({
   const xB = 0;    // 0.00 (Pos Desa B)
   const xC = chW;  // +0.35 (Pos Desa C)
 
-  // Calculate individual fill ratio [0, 1] for each chamber
+  // Calculate individual fill ratio [0, 1] for each chamber (strictly independent)
   const fillA = !frozen
-    ? Math.min(Math.max((waterLevelCm > 0 ? waterLevelCm : (fillPercentage / 100) * depthCm) / depthCm, 0), 1)
+    ? Math.min(Math.max((waterLevelCm ?? 0) / depthCm, 0), 1)
     : 0;
 
   const fillB = !frozen
-    ? Math.min(Math.max(waterLevelS2Cm / depthCm, 0), 1)
+    ? Math.min(Math.max((waterLevelS2Cm ?? 0) / depthCm, 0), 1)
     : 0;
 
   const fillC = !frozen
-    ? Math.min(Math.max(waterLevelS3Cm / depthCm, 0), 1)
+    ? Math.min(Math.max((waterLevelS3Cm ?? 0) / depthCm, 0), 1)
     : 0;
 
   const waterYA = -tankH / 2 + fillA * tankH;
